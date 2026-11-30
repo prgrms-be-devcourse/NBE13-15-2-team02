@@ -1,6 +1,7 @@
 package com.team02.catservice.global.exception;
 
 import com.team02.catservice.global.response.ErrorResponse;
+import jakarta.validation.ConstraintViolation; // [수정 11/30] 추가: 파라미터 검증 실패 한 건씩 꺼내려고
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.InvalidDataAccessApiUsageException; // [수정] 추가: 정렬 값이 필드 이름 형태가 아닐 때
@@ -36,9 +37,14 @@ public class GlobalExceptionHandler {
         return invalidInput(message.isBlank() ? ErrorCode.INVALID_INPUT.getMessage() : message);
     }
 
+    // [수정] @Validated 파라미터 검증 실패(?size=0 등): 메서드 이름을 빼고 "파라미터명: 메시지"로 응답
+    // 원래는 e.getMessage()를 그대로 내려서 "getRecommendations.size: ..."처럼 메서드 이름이 섞여 나갔음
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException e) {
-        return invalidInput(e.getMessage());
+        String message = e.getConstraintViolations().stream()
+                .map(GlobalExceptionHandler::formatViolation)
+                .collect(Collectors.joining(", "));
+        return invalidInput(message.isBlank() ? ErrorCode.INVALID_INPUT.getMessage() : message);
     }
 
     // [수정] 잘못된 정렬 값 예외 2개 추가 (원래는 목록에 없어서 맨 아래 Exception 처리기로 빠져 500이 났음)
@@ -85,5 +91,12 @@ public class GlobalExceptionHandler {
     private static String formatFieldError(FieldError error) {
         String message = error.isBindingFailure() ? "올바르지 않은 값입니다." : error.getDefaultMessage();
         return error.getField() + ": " + message;
+    }
+
+    // [수정 11/30] 검증 실패 경로("getRecommendations.size")에서 마지막 이름("size")만 남겨 메시지를 만듦
+    private static String formatViolation(ConstraintViolation<?> violation) {
+        String path = violation.getPropertyPath().toString();
+        String name = path.substring(path.lastIndexOf('.') + 1);
+        return name + ": " + violation.getMessage();
     }
 }
