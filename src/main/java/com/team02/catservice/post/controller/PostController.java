@@ -48,18 +48,19 @@ public class PostController {
     public ApiResponse<Void> delete(@AuthenticationPrincipal Long memberId, @PathVariable Long postId){
         this.postService.deletePost(memberId, postId);
         return ApiResponse.ok("게시글을 삭제했습니다.");
-    }
-
-    @GetMapping
+    }@GetMapping
     public ApiResponse<PageResponse<PostSummaryResponse>>
     getPosts(@RequestParam(required = false) PostCategory category,
              @RequestParam(required = false) String keyword,
              @RequestParam(defaultValue = "latest") String sort,
+             @RequestParam(required = false) String tag,
              Pageable pageable){
-        Page<PostSummaryResponse> posts = this.postService.getPosts(category, keyword, sort, pageable);
+        Page<PostSummaryResponse> posts = this.postService.getPosts(category, keyword, sort, tag, pageable);
 
         PageResponse<PostSummaryResponse> pageResponse = PageResponse.from(posts);
 
         return ApiResponse.ok("게시글 목록을 조회했습니다.", pageResponse);
     }
+
+
 }

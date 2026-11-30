@@ -71,7 +71,7 @@ public class PostService {
     }
 
     @Transactional
-    public PostResponse updatePost(Long postId, Long memberId, PostUpdateRequest request){
+    public PostResponse updatePost(Long memberId, Long postId, PostUpdateRequest request){
         Post post = getPost(postId);
 
         post.validateWriter(memberId);
@@ -115,7 +115,7 @@ public class PostService {
     }
 
     @Transactional(readOnly = true)
-    public Page<PostSummaryResponse> getPosts(PostCategory postCategory, String keyword, String sort, Pageable pageable){
+    public Page<PostSummaryResponse> getPosts(PostCategory postCategory, String keyword, String sort, String tag, Pageable pageable){
         // 우리가 원하는 정렬로 바꾸기 위한 다시 한 번 Pageable을 만드는 것.
         Pageable sortedPageable = PageRequest.of(
                 pageable.getPageNumber(),
@@ -123,7 +123,9 @@ public class PostService {
                 toSort(sort) // 정렬 부분에서 만들어놓은 정렬 메서드를 불러와서,
         );
 
-        Page<Post> posts = this.postRepository.search(postCategory, keyword, sortedPageable);
+        String normalizedTag = (tag == null || tag.isBlank()) ? null : tagService.normalize(tag);
+
+        Page<Post> posts = this.postRepository.search(postCategory, keyword, normalizedTag, sortedPageable);
 
         return posts.map(PostSummaryResponse::from);
     }
