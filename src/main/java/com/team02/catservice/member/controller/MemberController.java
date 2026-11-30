@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.DeleteMapping;
 
 @RestController
 @RequestMapping("/api/v1/members")
@@ -29,5 +30,12 @@ public class MemberController {
     public ApiResponse<MemberProfileResponse> getProfile(@PathVariable Long memberId) {
         MemberProfileResponse response = memberService.getProfile(memberId);
         return ApiResponse.ok("회원 프로필을 조회했습니다.", response);
+    }
+
+    // 회원 탈퇴 (로그인 필요, 상태만 WITHDRAWN으로 바꾸고 Refresh Token 삭제)
+    @DeleteMapping("/me")
+    public ApiResponse<Void> withdraw() {
+        memberService.withdraw(SecurityUtil.getCurrentMemberId());
+        return ApiResponse.ok("회원 탈퇴가 완료되었습니다.");
     }
 }

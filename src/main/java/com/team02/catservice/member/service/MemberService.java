@@ -1,5 +1,6 @@
 package com.team02.catservice.member.service;
-
+import com.team02.catservice.member.event.MemberWithdrawnEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.team02.catservice.global.exception.BusinessException;
 import com.team02.catservice.global.exception.ErrorCode;
 import com.team02.catservice.member.dto.MemberProfileResponse;
@@ -19,6 +20,7 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;   // 탈퇴 이벤트 발행용
 
     // 다른 도메인이 회원을 가져가는 통로 (탈퇴 회원도 그대로 돌려줌 → "탈퇴한 회원" 표시는 각 도메인에서)
     public Member getMember(Long memberId) {
@@ -65,6 +67,14 @@ public class MemberService {
     // 다른 회원 프로필 조회 (GET /members/{memberId}, 공개)
     public MemberProfileResponse getProfile(Long memberId) {
         return MemberProfileResponse.from(getActiveMember(memberId));
+    }
+
+    // 회원 탈퇴 (DELETE /members/me): 상태만 WITHDRAWN으로 바꾸고, 탈퇴 이벤트 발행
+    @Transactional
+    public void withdraw(Long memberId) {
+        Member member = getActiveMember(memberId);   // 없거나 이미 탈퇴했으면 404
+        member.withdraw();
+        eventPublisher.publishEvent(new MemberWithdrawnEvent(memberId));
     }
 
     // 탈퇴하지 않은 회원만 돌려줌 (없거나 탈퇴했으면 404)
