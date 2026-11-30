@@ -4,6 +4,9 @@ import com.team02.catservice.global.exception.BusinessException;
 import com.team02.catservice.global.exception.ErrorCode;
 import com.team02.catservice.member.entity.Member;
 import com.team02.catservice.member.repository.MemberRepository;
+import com.team02.catservice.member.entity.MemberStatus;
+import com.team02.catservice.member.event.MemberWithdrawnEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -31,7 +34,9 @@ class MemberServiceTest {
     // 비밀번호 암호화는 진짜 BCrypt 사용 (해시·비교까지 실제로 확인)
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     // 스프링 없이 직접 조립
-    private final MemberService memberService = new MemberService(memberRepository, passwordEncoder);
+    // 이벤트 발행도 가짜로 (발행됐는지만 확인)
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    private final MemberService memberService = new MemberService(memberRepository, passwordEncoder, eventPublisher);
 
     // 비밀번호가 BCrypt로 저장된 테스트 회원
     private Member member() {
@@ -137,6 +142,34 @@ class MemberServiceTest {
             when(memberRepository.findById(99L)).thenReturn(Optional.empty());
 
             assertErrorCode(() -> memberService.getMember(99L), ErrorCode.MEMBER_NOT_FOUND);
+        }
+    }
+
+    @Nested
+    @DisplayName("회원 탈퇴")
+    class Withdraw {
+
+        @Test
+        @DisplayName("성공하면 상태가 WITHDRAWN이 되고 탈퇴 이벤트를 발행한다")
+        void success() {
+            Member member = member();
+            when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+
+            memberService.withdraw(1L);
+
+            assertThat(member.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
+            verify(eventPublisher).publishEvent(new MemberWithdrawnEvent(1L));   // 이벤트가 발행됐는지
+        }
+
+        @Test
+        @DisplayName("이미 탈퇴한 회원 → 404 MEMBER_NOT_FOUND, 이벤트 발행 안 함")
+        void alreadyWithdrawn() {
+            Member member = member();
+            member.withdraw();
+            when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+
+            assertErrorCode(() -> memberService.withdraw(1L), ErrorCode.MEMBER_NOT_FOUND);
+            verify(eventPublisher, never()).publishEvent(any(Object.class));
         }
     }
 

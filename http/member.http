@@ -1,0 +1,63 @@
+# 회원 API 호출 예시. 담당: 이종현
+# 준비: auth.http의 [2]~[4] 로그인을 먼저 실행해 token1~3을 받는다.
+
+### [1] 내 정보 조회 (회원 1) - 200, 로그인 아이디까지 보임
+GET http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token1}}
+
+### [2] 토큰 없이 내 정보 조회 - 401 UNAUTHORIZED
+GET http://{{host}}/api/v1/members/me
+
+### [3] 다른 회원 프로필 조회 (회원 2, 로그인 없이) - 200, 닉네임·가입일만 보임
+GET http://{{host}}/api/v1/members/2
+
+### [4] 없는 회원 프로필 - 404 MEMBER_NOT_FOUND
+GET http://{{host}}/api/v1/members/99999
+
+### [5] 숫자가 아닌 회원 번호 - 400 INVALID_INPUT
+GET http://{{host}}/api/v1/members/abc
+
+### [6] 탈퇴 확인용 회원가입 - 201, 회원 번호를 byeId로 저장 (다시 실행하려면 아이디·닉네임을 바꾼다)
+POST http://{{host}}/api/v1/auth/signup
+Content-Type: application/json
+
+{ "loginId": "byebye1", "password": "password1234", "nickname": "탈퇴테스트1" }
+
+> {% client.global.set("byeId", response.body.data.id); %}
+
+### [7] 그 회원으로 로그인 - 200, 토큰을 byeToken·byeRefresh로 저장
+POST http://{{host}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "byebye1", "password": "password1234" }
+
+> {%
+    client.global.set("byeToken", response.body.data.accessToken);
+    client.global.set("byeRefresh", response.body.data.refreshToken);
+%}
+
+### [8] 토큰 없이 탈퇴 - 401 UNAUTHORIZED
+DELETE http://{{host}}/api/v1/members/me
+
+### [9] 탈퇴 - 200
+DELETE http://{{host}}/api/v1/members/me
+Authorization: Bearer {{byeToken}}
+
+### [10] 같은 토큰으로 다시 탈퇴 - 404 MEMBER_NOT_FOUND (토큰은 아직 유효하지만 이미 탈퇴한 회원)
+DELETE http://{{host}}/api/v1/members/me
+Authorization: Bearer {{byeToken}}
+
+### [11] 탈퇴한 회원 프로필 조회 - 404 MEMBER_NOT_FOUND
+GET http://{{host}}/api/v1/members/{{byeId}}
+
+### [12] 탈퇴한 회원으로 다시 로그인 - 401 LOGIN_FAILED
+POST http://{{host}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "byebye1", "password": "password1234" }
+
+### [13] 탈퇴한 회원의 Refresh Token으로 재발급 - 401 INVALID_TOKEN (탈퇴 이벤트로 토큰이 지워짐)
+POST http://{{host}}/api/v1/auth/reissue
+Content-Type: application/json
+
+{ "refreshToken": "{{byeRefresh}}" }
