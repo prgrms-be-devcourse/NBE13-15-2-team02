@@ -20,7 +20,9 @@ import com.team02.catservice.tag.service.TagService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -113,10 +115,25 @@ public class PostService {
     }
 
     @Transactional(readOnly = true)
-    public Page<PostSummaryResponse> getPosts(PostCategory postCategory, String keyword, Pageable pageable){
-        Page<Post> posts = this.postRepository.search(postCategory, keyword, pageable);
+    public Page<PostSummaryResponse> getPosts(PostCategory postCategory, String keyword, String sort, Pageable pageable){
+        // 우리가 원하는 정렬로 바꾸기 위한 다시 한 번 Pageable을 만드는 것.
+        Pageable sortedPageable = PageRequest.of(
+                pageable.getPageNumber(),
+                pageable.getPageSize(),
+                toSort(sort) // 정렬 부분에서 만들어놓은 정렬 메서드를 불러와서,
+        );
+
+        Page<Post> posts = this.postRepository.search(postCategory, keyword, sortedPageable);
 
         return posts.map(PostSummaryResponse::from);
+    }
+
+    private Sort toSort(String sort){
+        return switch (sort) {
+            case "latest" -> Sort.by(Sort.Direction.DESC,"createdAt");
+            case "likes" -> Sort.by(Sort.Direction.DESC, "likeCount").and(Sort.by(Sort.Direction.DESC, "createdAt"));
+            default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
+        };
     }
 
 }

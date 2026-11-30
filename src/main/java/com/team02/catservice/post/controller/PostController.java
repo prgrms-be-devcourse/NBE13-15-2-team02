@@ -54,8 +54,9 @@ public class PostController {
     public ApiResponse<PageResponse<PostSummaryResponse>>
     getPosts(@RequestParam(required = false) PostCategory category,
              @RequestParam(required = false) String keyword,
-             @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable){
-        Page<PostSummaryResponse> posts = this.postService.getPosts(category, keyword, pageable);
+             @RequestParam(defaultValue = "latest") String sort,
+             Pageable pageable){
+        Page<PostSummaryResponse> posts = this.postService.getPosts(category, keyword, sort, pageable);
 
         PageResponse<PostSummaryResponse> pageResponse = PageResponse.from(posts);
 
