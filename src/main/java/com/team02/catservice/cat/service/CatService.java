@@ -164,8 +164,9 @@ public class CatService {
     /**
      * DELETE /cats/{catId}
      * <p>
-     * TODO: 끝난 신청(COMPLETED·REJECTED·CANCELED)도 adoption_request.cat_id로
-     *       이 고양이를 참조하므로 그대로 지우면 FK 오류남. 이력 삭제 / soft delete 중 정해야 함.
+     * 입양 신청 이력이 하나라도 있으면(상태 무관) 삭제할 수 없다. (409)
+     * 입양 기록을 보존하기 위한 규칙이며, 검사는 adoption의 CatDeletionRequestEvent 리스너가 한다.
+     * (끝난 신청도 adoption_request.cat_id로 고양이를 참조하므로, 이 규칙이 FK 오류도 함께 막는다)
      */
     @Transactional
     public void deleteCat(Long memberId, Long catId) {
