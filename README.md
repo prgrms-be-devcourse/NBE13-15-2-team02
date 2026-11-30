@@ -525,8 +525,8 @@ score(고양이) = 3 × |성격 태그 겹침| + 2 × |외모 태그 겹침|
 |--------|-----------------|-----------------------------------|---------------|------|
 | POST   | `/auth/signup`  | 회원가입                          | 공개          | ✅   |
 | POST   | `/auth/login`   | 로그인, Access·Refresh Token 발급 | 공개          | ✅   |
-| POST   | `/auth/reissue` | Access Token 재발급               | Refresh Token | 🚧   |
-| POST   | `/auth/logout`  | 로그아웃 (Refresh Token 삭제)     | 로그인        | 🚧   |
+| POST   | `/auth/reissue` | Access Token 재발급               | Refresh Token | ✅   |
+| POST   | `/auth/logout`  | 로그아웃 (Refresh Token 삭제)     | 로그인        | ✅   |
 
 ### Member
 
@@ -680,7 +680,7 @@ score(고양이) = 3 × |성격 태그 겹침| + 2 × |외모 태그 겹침|
 |--------------|-----------------------------------------------------------------------------------|------|
 | 로그인       | 아이디와 비밀번호를 확인한 뒤 Access Token(30분)과 Refresh Token(14일) 발급       | ✅   |
 | 요청 인증    | `Authorization: Bearer` 헤더의 Access Token을 필터에서 검증                       | ✅   |
-| 토큰 재발급  | Refresh Token을 DB에 저장하고 재발급할 때마다 새 값으로 교체, 로그아웃하면 삭제   | 🚧   |
+| 토큰 재발급  | Refresh Token을 DB에 저장하고 재발급할 때마다 새 값으로 교체, 로그아웃하면 삭제   | ✅   |
 | 비밀번호     | BCrypt로 해시해 저장 (비밀번호는 영문, 숫자, 특수문자 8~72자)                     | ✅   |
 | 입력 검증    | Bean Validation으로 요청 값을 검증하고 실패하면 400                               | ✅   |
 | 비밀 값      | JWT 서명 키, DB 비밀번호, 외부 API 키는 환경 변수로 주입하고 저장소에 올리지 않음 | ✅   |
@@ -880,7 +880,7 @@ dev   ◀── feat/*, fix/*, chore/*  (작업별 브랜치, PR로 통합)
 | 도메인       | ✅ 구현됨                                                                                                                                                                                                                                                                                                                            | 🚧 예정                                                |
 |--------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------|
 | **global**   | 공통 응답(`ApiResponse`, `ErrorResponse`, `PageResponse`), 예외 처리, `BaseEntity`, JPA Auditing, Swagger 설정, JWT 생성·검증(`JwtTokenProvider`), 인증 필터, 401·403 핸들러, 주소별 권한 규칙                                                                                                                                       | -                                                      |
-| **auth**     | 회원가입 API (입력 검증, 중복 검사 409, BCrypt 저장), 로그인 API (Access·Refresh Token 발급), `RefreshToken` 엔티티 (회원당 1개, 재로그인 시 교체)                                                                                                                                                                                   | 토큰 재발급, 로그아웃                                  |
+| **auth**     | 회원가입 API (입력 검증, 중복 검사 409, BCrypt 저장), 로그인 API (Access·Refresh Token 발급), `RefreshToken` 엔티티 (회원당 1개, 재로그인 시 교체), 토큰 재발급 API (Refresh Token 검증·DB 비교 후 교체), 로그아웃 API (Refresh Token 삭제)                                                                                                                                                                                   | -                                  |
 | **member**   | `Member` 엔티티, repository, `MemberService`(조회, 가입, 로그인 확인), 개발용 시드 회원                                                                                                                                                                                                                                              | 내 정보 조회·수정·탈퇴, 프로필 조회                    |
 | **tag**      | `Tag`, `TagType`, `MemberPreferredTag` 엔티티, `TagService`(정규화·조회·생성), `PreferredTagService`(선호 태그 조회·교체), repository, DTO                                                                                                                                                                                           | 프리셋 시드(`data.sql`), 태그 API, 선호 태그 API       |
 | **cat**      | `Cat`, `CatTag`와 enum들, 입양 상태 전이 도메인 메서드, 이벤트 3종, `CatService`(등록·조회·수정·삭제, 공고 열기·닫기, 입양 상태 변경과 비관적 락, 추천 후보·태그 일괄 조회), repository, DTO                                                                                                                                         | 고양이 API (컨트롤러)                                  |

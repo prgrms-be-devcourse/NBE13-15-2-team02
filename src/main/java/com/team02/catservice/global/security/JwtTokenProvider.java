@@ -21,7 +21,7 @@ import java.util.UUID;
  * - 입력: 회원 id(Long)
  * - 출력: 서명된 JWT 문자열
  * - 사용처: AuthService(로그인, 재발급), JwtAuthenticationFilter(토큰 검증)
- * - 토큰 검증: getMemberIdFromAccessToken
+ * - 토큰 검증: getMemberIdFromAccessToken(필터), getMemberIdFromRefreshToken(재발급)
  */
 @Component // Spring Bean으로 등록 → AuthService 등에 생성자 주입 가능
 public class JwtTokenProvider {
@@ -75,13 +75,23 @@ public class JwtTokenProvider {
                 .compact();                                                // 한 줄짜리 토큰 문자열로 완성
     }
 
-    // Access Token을 검사하고 회원 번호를 꺼냄 (실패하면 401 예외)
+    // Access Token을 검사하고 회원 번호를 꺼냄 (필터에서 사용, 실패하면 401 예외)
     public Long getMemberIdFromAccessToken(String token) {
-        Claims claims = parseClaims(token);                              // 도장·만료 검사
-        if (!"access".equals(claims.get("tokenType", String.class))) {
-            throw new BusinessException(ErrorCode.INVALID_TOKEN);         // refresh 토큰이면 거절
+        return getMemberId(token, "access");
+    }
+
+    // Refresh Token을 검사하고 회원 번호를 꺼냄 (재발급할 때 사용, 실패하면 401 예외)
+    public Long getMemberIdFromRefreshToken(String token) {
+        return getMemberId(token, "refresh");
+    }
+
+    // 공통: 도장·만료 검사 후, 토큰 종류가 기대한 것과 같을 때만 회원 번호를 돌려줌
+    private Long getMemberId(String token, String expectedType) {
+        Claims claims = parseClaims(token);                                // 도장·만료 검사
+        if (!expectedType.equals(claims.get("tokenType", String.class))) {
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);           // 종류가 다르면 거절
         }
-        return Long.valueOf(claims.getSubject());                        // 주인(회원 번호) 꺼내기
+        return Long.valueOf(claims.getSubject());                          // 주인(회원 번호)
     }
 
     // 토큰을 열어서 도장과 만료 시각을 검사하고, 안에 적힌 내용(Claims)을 돌려줌

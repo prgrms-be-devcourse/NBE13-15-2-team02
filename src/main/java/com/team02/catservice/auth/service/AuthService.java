@@ -2,10 +2,13 @@ package com.team02.catservice.auth.service;
 
 
 import com.team02.catservice.auth.dto.LoginRequest;
+import com.team02.catservice.auth.dto.ReissueRequest;
 import com.team02.catservice.auth.dto.SignupRequest;
 import com.team02.catservice.auth.dto.TokenResponse;
 import com.team02.catservice.auth.entity.RefreshToken;
 import com.team02.catservice.auth.repository.RefreshTokenRepository;
+import com.team02.catservice.global.exception.BusinessException;
+import com.team02.catservice.global.exception.ErrorCode;
 import com.team02.catservice.global.security.JwtTokenProvider;
 import com.team02.catservice.member.dto.MemberResponse;
 import com.team02.catservice.member.entity.Member;
@@ -56,7 +59,38 @@ public class AuthService {
 
         // 토큰 2개 응답
         return new TokenResponse(accessToken, refreshToken);
-
     }
 
+    // 재발급 : Refresh Token 검사 -> DB에 저장된 최신 토큰과 같은지 확인 -> 새 토큰 2개 발급 + DB 교체
+    @Transactional
+    public TokenResponse reissue(ReissueRequest request) {
+        String refreshToken = request.refreshToken();
+
+        // 1. 도장·만료·종류(refresh) 검사 -> 회원 번호 (틀리면 401)
+        Long memberId = jwtTokenProvider.getMemberIdFromRefreshToken(refreshToken);
+
+        // 2. DB에 저장된 그 회원의 Refresh Token 찾기 (로그아웃해서 없으면 401)
+        RefreshToken saved = refreshTokenRepository.findByMemberId(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
+
+        // 3. 보낸 토큰이 DB의 최신 토큰과 같은지 확인 (이미 한 번 쓴 옛 토큰이면 401)
+        if (!saved.getToken().equals(refreshToken)) {
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
+        }
+
+        // 4. 새 토큰 2개 만들고, DB의 Refresh Token을 새 것으로 교체 (rotate)
+        String newAccessToken = jwtTokenProvider.createAccessToken(memberId);
+        String newRefreshToken = jwtTokenProvider.createRefreshToken(memberId);
+        LocalDateTime expiresAt = LocalDateTime.now().plusSeconds(jwtTokenProvider.getRefreshExpirationSeconds());
+        saved.rotate(newRefreshToken, expiresAt);
+
+        return new TokenResponse(newAccessToken, newRefreshToken);
+    }
+
+    // 로그아웃 : 그 회원의 Refresh Token을 DB에서 삭제 -> 이후 재발급 불가
+    @Transactional
+    public void logout(Long memberId) {
+        refreshTokenRepository.findByMemberId(memberId)
+                .ifPresent(refreshTokenRepository::delete);
+    }
 }
