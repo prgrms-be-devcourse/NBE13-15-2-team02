@@ -43,5 +43,4 @@ public class PostController {
         this.postService.deletePost(memberId, postId);
         return ApiResponse.ok("게시글을 삭제했습니다.");
     }
-
 }

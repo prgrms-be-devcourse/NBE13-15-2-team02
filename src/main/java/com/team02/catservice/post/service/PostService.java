@@ -9,6 +9,7 @@ import com.team02.catservice.member.entity.Member;
 import com.team02.catservice.member.service.MemberService;
 import com.team02.catservice.post.dto.PostCreateRequest;
 import com.team02.catservice.post.dto.PostResponse;
+import com.team02.catservice.post.dto.PostSummaryResponse;
 import com.team02.catservice.post.dto.PostUpdateRequest;
 import com.team02.catservice.post.entity.Post;
 import com.team02.catservice.post.event.PostDeleteEvent;
@@ -18,9 +19,11 @@ import com.team02.catservice.tag.entity.Tag;
 import com.team02.catservice.tag.service.TagService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.awt.print.Pageable;
 import java.util.List;
 
 @Service
@@ -100,6 +103,14 @@ public class PostService {
         postLikeRepository.deleteByPostId(postId);
 
         postRepository.delete(post);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PostSummaryResponse> getMyPosts(Long memberId, Pageable pageable){
+        Page<Post> posts = this.postRepository.findByMemberId(memberId, pageable);
+
+        return posts.map(PostSummaryResponse::from);
+
     }
 
 
