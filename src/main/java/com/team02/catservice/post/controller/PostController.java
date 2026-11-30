@@ -6,6 +6,7 @@ import com.team02.catservice.post.dto.PostCreateRequest;
 import com.team02.catservice.post.dto.PostResponse;
 import com.team02.catservice.post.dto.PostSummaryResponse;
 import com.team02.catservice.post.dto.PostUpdateRequest;
+import com.team02.catservice.post.entity.PostCategory;
 import com.team02.catservice.post.service.PostService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -50,8 +51,8 @@ public class PostController {
     }
 
     @GetMapping
-    public ApiResponse<PageResponse<PostSummaryResponse>> getPosts(@PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable){
-        Page<PostSummaryResponse> posts = this.postService.getPosts(pageable);
+    public ApiResponse<PageResponse<PostSummaryResponse>> getPosts(@RequestParam(required = false) PostCategory category, @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable){
+        Page<PostSummaryResponse> posts = this.postService.getPosts(category, pageable);
 
         PageResponse<PostSummaryResponse> pageResponse = PageResponse.from(posts);
 
