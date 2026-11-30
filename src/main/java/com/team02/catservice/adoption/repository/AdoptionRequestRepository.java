@@ -33,11 +33,11 @@ public interface AdoptionRequestRepository extends JpaRepository<AdoptionRequest
             AdoptionRequestStatus status
     );
 
-    /** [4] 그 고양이에 주어진 상태(진행 중)의 신청이 하나라도 있는지 확인한다. 고양이 삭제를 막는 데 쓴다 (26.11.24/안형빈) */
-    boolean existsByCatIdAndStatusIn(
-            Long catId,
-            Collection<AdoptionRequestStatus> statuses
-    );
+    /** [4] 그 고양이에 신청이 하나라도 있는지 확인한다. 상태와 무관하다. 고양이 삭제를 막는 데 쓴다 (26.11.30/안형빈)
+     * <p>
+     * 끝난 신청(COMPLETED·REJECTED·CANCELED)도 adoption_request.cat_id가 고양이를 참조하므로,
+     * 진행 중 신청만 확인하면 고양이를 지울 때 FK 오류가 난다. 그래서 상태를 가리지 않고 전부 확인한다. */
+    boolean existsByCatId(Long catId);
 
     /** [5] 내 고양이에 들어온 신청 목록을 페이징해서 조회한다. 보호자가 나인 고양이의 신청이다 (26.11.27/안형빈) */
     @EntityGraph(attributePaths = {"cat", "applicant"})

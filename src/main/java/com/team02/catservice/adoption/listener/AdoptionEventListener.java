@@ -27,8 +27,9 @@ public class AdoptionEventListener {
     @EventListener
     public void handleCatDeletionRequested(CatDeletionRequestedEvent event){
         Long catId = event.catId();
-        if(adoptionRequestRepository.existsByCatIdAndStatusIn(catId, AdoptionRequestStatus.getInProgressStatuses())){
-            throw new BusinessException(ErrorCode.INVALID_ADOPTION_STATUS);
+        /* 끝난 신청도 고양이를 참조하고 있어 그대로 두고 지우면 FK 오류가 난다. 상태와 무관하게 신청이 하나라도 있으면 막는다. */
+        if(adoptionRequestRepository.existsByCatId(catId)){
+            throw new BusinessException(ErrorCode.INVALID_ADOPTION_STATUS, "입양 이력이 있는 고양이는 삭제할 수 없습니다.");
         }
     }
 
