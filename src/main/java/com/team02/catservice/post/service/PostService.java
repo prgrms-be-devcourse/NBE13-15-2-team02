@@ -113,8 +113,8 @@ public class PostService {
     }
 
     @Transactional(readOnly = true)
-    public Page<PostSummaryResponse> getPosts(PostCategory postCategory, Pageable pageable){
-        Page<Post> posts = this.postRepository.search(postCategory, pageable);
+    public Page<PostSummaryResponse> getPosts(PostCategory postCategory, String keyword, Pageable pageable){
+        Page<Post> posts = this.postRepository.search(postCategory, keyword, pageable);
 
         return posts.map(PostSummaryResponse::from);
     }

@@ -16,6 +16,11 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     Page<Post> findByMemberId(Long memberId, Pageable pageable);
 
-    @Query("select p from Post p where (:category is null or p.category = :category)")
-    Page<Post> search(@Param("category")PostCategory postCategory, Pageable pageable);
+    @Query("select p from Post p " +
+            "where (:category is null or p.category = :category) " +
+            "and (:keyword is null or p.title like concat('%', :keyword, '%') " +
+            "or p.content like concat('%', :keyword, '%')) ")
+    Page<Post> search(@Param("category")PostCategory postCategory,
+                      @Param("keyword")String keyword,
+                      Pageable pageable);
 }

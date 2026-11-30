@@ -51,8 +51,11 @@ public class PostController {
     }
 
     @GetMapping
-    public ApiResponse<PageResponse<PostSummaryResponse>> getPosts(@RequestParam(required = false) PostCategory category, @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable){
-        Page<PostSummaryResponse> posts = this.postService.getPosts(category, pageable);
+    public ApiResponse<PageResponse<PostSummaryResponse>>
+    getPosts(@RequestParam(required = false) PostCategory category,
+             @RequestParam(required = false) String keyword,
+             @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable){
+        Page<PostSummaryResponse> posts = this.postService.getPosts(category, keyword, pageable);
 
         PageResponse<PostSummaryResponse> pageResponse = PageResponse.from(posts);
 
