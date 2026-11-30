@@ -2,6 +2,8 @@ package com.team02.catservice.member.service;
 
 import com.team02.catservice.global.exception.BusinessException;
 import com.team02.catservice.global.exception.ErrorCode;
+import com.team02.catservice.member.dto.MemberProfileResponse;
+import com.team02.catservice.member.dto.MemberResponse;
 import com.team02.catservice.member.entity.Member;
 import com.team02.catservice.member.entity.MemberStatus;
 import com.team02.catservice.member.repository.MemberRepository;
@@ -18,6 +20,7 @@ public class MemberService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
 
+    // 다른 도메인이 회원을 가져가는 통로 (탈퇴 회원도 그대로 돌려줌 → "탈퇴한 회원" 표시는 각 도메인에서)
     public Member getMember(Long memberId) {
         return memberRepository.findById(memberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
@@ -51,6 +54,25 @@ public class MemberService {
             throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
         // 3. 다 통과하면 회원 리턴
+        return member;
+    }
+
+    // 내 정보 조회 (GET /members/me)
+    public MemberResponse getMyInfo(Long memberId) {
+        return MemberResponse.from(getActiveMember(memberId));
+    }
+
+    // 다른 회원 프로필 조회 (GET /members/{memberId}, 공개)
+    public MemberProfileResponse getProfile(Long memberId) {
+        return MemberProfileResponse.from(getActiveMember(memberId));
+    }
+
+    // 탈퇴하지 않은 회원만 돌려줌 (없거나 탈퇴했으면 404)
+    private Member getActiveMember(Long memberId) {
+        Member member = getMember(memberId);
+        if (member.getStatus() == MemberStatus.WITHDRAWN) {
+            throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
+        }
         return member;
     }
 }

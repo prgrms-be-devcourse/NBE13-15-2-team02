@@ -1,0 +1,18 @@
+# 회원 API 호출 예시. 담당: 이종현
+# 준비: auth.http의 [2]~[4] 로그인을 먼저 실행해 token1~3을 받는다.
+
+### [1] 내 정보 조회 (회원 1) - 200, 로그인 아이디까지 보임
+GET http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token1}}
+
+### [2] 토큰 없이 내 정보 조회 - 401 UNAUTHORIZED
+GET http://{{host}}/api/v1/members/me
+
+### [3] 다른 회원 프로필 조회 (회원 2, 로그인 없이) - 200, 닉네임·가입일만 보임
+GET http://{{host}}/api/v1/members/2
+
+### [4] 없는 회원 프로필 - 404 MEMBER_NOT_FOUND
+GET http://{{host}}/api/v1/members/99999
+
+### [5] 숫자가 아닌 회원 번호 - 400 INVALID_INPUT
+GET http://{{host}}/api/v1/members/abc
