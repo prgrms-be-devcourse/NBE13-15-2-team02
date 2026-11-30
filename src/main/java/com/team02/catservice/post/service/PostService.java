@@ -11,6 +11,7 @@ import com.team02.catservice.post.dto.PostResponse;
 import com.team02.catservice.post.dto.PostSummaryResponse;
 import com.team02.catservice.post.dto.PostUpdateRequest;
 import com.team02.catservice.post.entity.Post;
+import com.team02.catservice.post.entity.PostCategory;
 import com.team02.catservice.post.event.PostDeleteEvent;
 import com.team02.catservice.post.repository.PostLikeRepository;
 import com.team02.catservice.post.repository.PostRepository;
@@ -112,8 +113,8 @@ public class PostService {
     }
 
     @Transactional(readOnly = true)
-    public Page<PostSummaryResponse> getPosts(Pageable pageable){
-        Page<Post> posts = this.postRepository.findAll(pageable);
+    public Page<PostSummaryResponse> getPosts(PostCategory postCategory, Pageable pageable){
+        Page<Post> posts = this.postRepository.search(postCategory, pageable);
 
         return posts.map(PostSummaryResponse::from);
     }

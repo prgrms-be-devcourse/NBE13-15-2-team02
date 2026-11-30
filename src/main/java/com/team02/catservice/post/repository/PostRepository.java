@@ -1,9 +1,12 @@
 package com.team02.catservice.post.repository;
 
 import com.team02.catservice.post.entity.Post;
+import com.team02.catservice.post.entity.PostCategory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
@@ -12,4 +15,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     List<Post> findByCatId(Long catId);
 
     Page<Post> findByMemberId(Long memberId, Pageable pageable);
+
+    @Query("select p from Post p where (:category is null or p.category = :category)")
+    Page<Post> search(@Param("category")PostCategory postCategory, Pageable pageable);
 }
