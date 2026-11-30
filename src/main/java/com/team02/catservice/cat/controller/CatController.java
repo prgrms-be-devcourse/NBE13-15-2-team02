@@ -94,7 +94,7 @@ public class CatController {
      * <p>
      * 삭제는 204 대신 200과 메시지를 돌려줘 응답 모양을 유지한다. data는 null
      */
-    @Operation(summary = "고양이 삭제", description = "진행 중인 입양 신청이 있으면 삭제할 수 없습니다. (409)")
+    @Operation(summary = "고양이 삭제", description = "입양 신청 이력이 있으면 삭제할 수 없습니다. (409)")
     @DeleteMapping("/{catId}")
     public ResponseEntity<ApiResponse<Void>> deleteCat(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
