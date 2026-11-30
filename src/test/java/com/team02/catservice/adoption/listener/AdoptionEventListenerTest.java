@@ -18,7 +18,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -39,7 +38,7 @@ class AdoptionEventListenerTest {
         @Test
         @DisplayName("진행 중인 신청이 있으면 INVALID_ADOPTION_STATUS 예외가 발생한다")
         void fails_when_in_progress_exists() {
-            when(adoptionRequestRepository.existsByCatIdAndStatusIn(eq(1L), any())).thenReturn(true);
+            when(adoptionRequestRepository.existsByCatId(1L)).thenReturn(true);
 
             assertThatThrownBy(() -> listener.handleCatDeletionRequested(new CatDeletionRequestedEvent(1L)))
                     .isInstanceOf(BusinessException.class)
@@ -48,22 +47,33 @@ class AdoptionEventListenerTest {
         }
 
         @Test
-        @DisplayName("진행 중인 신청이 없으면 예외가 발생하지 않는다")
-        void passes_when_no_in_progress() {
-            when(adoptionRequestRepository.existsByCatIdAndStatusIn(eq(1L), any())).thenReturn(false);
+        @DisplayName("끝난 신청(완료·거절·취소)만 있어도 예외가 발생한다 (삭제하면 FK 오류가 나기 때문)")
+        void fails_when_only_finished_requests_exist() {
+            when(adoptionRequestRepository.existsByCatId(1L)).thenReturn(true);
+
+            assertThatThrownBy(() -> listener.handleCatDeletionRequested(new CatDeletionRequestedEvent(1L)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getErrorCode())
+                    .isEqualTo(ErrorCode.INVALID_ADOPTION_STATUS);
+        }
+
+        @Test
+        @DisplayName("신청이 아예 없으면 예외가 발생하지 않는다")
+        void passes_when_no_requests() {
+            when(adoptionRequestRepository.existsByCatId(1L)).thenReturn(false);
 
             assertThatCode(()-> listener.handleCatDeletionRequested(new CatDeletionRequestedEvent(1L)))
                     .doesNotThrowAnyException();
         }
 
         @Test
-        @DisplayName("진행 중 상태 목록(REQUESTED, APPROVED)으로 조회한다")
-        void queries_with_in_progress_statuses() {
-            when(adoptionRequestRepository.existsByCatIdAndStatusIn(eq(1L), any())).thenReturn(false);
+        @DisplayName("상태를 가리지 않고 신청 존재 여부로 조회한다")
+        void queries_regardless_of_status() {
+            when(adoptionRequestRepository.existsByCatId(1L)).thenReturn(false);
 
             listener.handleCatDeletionRequested(new CatDeletionRequestedEvent(1L));
 
-            verify(adoptionRequestRepository).existsByCatIdAndStatusIn(1L, AdoptionRequestStatus.getInProgressStatuses());
+            verify(adoptionRequestRepository).existsByCatId(1L);
         }
     }
 
