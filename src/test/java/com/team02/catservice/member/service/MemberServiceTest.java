@@ -1,0 +1,149 @@
+package com.team02.catservice.member.service;
+
+import com.team02.catservice.global.exception.BusinessException;
+import com.team02.catservice.global.exception.ErrorCode;
+import com.team02.catservice.member.entity.Member;
+import com.team02.catservice.member.repository.MemberRepository;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@DisplayName("회원 서비스")
+class MemberServiceTest {
+
+    private static final String RAW_PASSWORD = "password1234";
+
+    // DB 대신 쓰는 가짜 Repository (대답을 미리 정해 둘 수 있음)
+    private final MemberRepository memberRepository = mock(MemberRepository.class);
+    // 비밀번호 암호화는 진짜 BCrypt 사용 (해시·비교까지 실제로 확인)
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    // 스프링 없이 직접 조립
+    private final MemberService memberService = new MemberService(memberRepository, passwordEncoder);
+
+    // 비밀번호가 BCrypt로 저장된 테스트 회원
+    private Member member() {
+        return new Member("tester", passwordEncoder.encode(RAW_PASSWORD), "테스터");
+    }
+
+    @Nested
+    @DisplayName("회원가입")
+    class Register {
+
+        @Test
+        @DisplayName("성공하면 비밀번호는 원문이 아니라 해시로 저장된다")
+        void savesHashedPassword() {
+            when(memberRepository.existsByLoginId("newbie")).thenReturn(false);
+            when(memberRepository.existsByNickname("새회원")).thenReturn(false);
+            when(memberRepository.save(any(Member.class))).thenAnswer(call -> call.getArgument(0)); // 받은 회원 그대로 돌려줌
+
+            Member saved = memberService.register("newbie", RAW_PASSWORD, "새회원");
+
+            assertThat(saved.getLoginId()).isEqualTo("newbie");
+            assertThat(saved.getPassword()).isNotEqualTo(RAW_PASSWORD);                   // 원문 저장 X
+            assertThat(passwordEncoder.matches(RAW_PASSWORD, saved.getPassword())).isTrue(); // 해시는 원문과 맞음
+        }
+
+        @Test
+        @DisplayName("이미 있는 아이디면 409 DUPLICATE_LOGIN_ID, 저장하지 않는다")
+        void duplicateLoginId() {
+            when(memberRepository.existsByLoginId("tester")).thenReturn(true);
+
+            assertErrorCode(() -> memberService.register("tester", RAW_PASSWORD, "새닉네임"), ErrorCode.DUPLICATE_LOGIN_ID);
+            verify(memberRepository, never()).save(any());   // save가 한 번도 안 불렸는지 확인
+        }
+
+        @Test
+        @DisplayName("이미 있는 닉네임이면 409 DUPLICATE_NICKNAME, 저장하지 않는다")
+        void duplicateNickname() {
+            when(memberRepository.existsByLoginId("newbie")).thenReturn(false);
+            when(memberRepository.existsByNickname("테스터")).thenReturn(true);
+
+            assertErrorCode(() -> memberService.register("newbie", RAW_PASSWORD, "테스터"), ErrorCode.DUPLICATE_NICKNAME);
+            verify(memberRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("로그인 확인")
+    class Authenticate {
+
+        @Test
+        @DisplayName("아이디·비밀번호가 맞으면 회원을 돌려준다")
+        void success() {
+            Member member = member();
+            when(memberRepository.findByLoginId("tester")).thenReturn(Optional.of(member));
+
+            Member result = memberService.authenticate("tester", RAW_PASSWORD);
+
+            assertThat(result).isSameAs(member);
+        }
+
+        @Test
+        @DisplayName("없는 아이디 → 401 LOGIN_FAILED")
+        void unknownLoginId() {
+            when(memberRepository.findByLoginId("nobody")).thenReturn(Optional.empty());
+
+            assertErrorCode(() -> memberService.authenticate("nobody", RAW_PASSWORD), ErrorCode.LOGIN_FAILED);
+        }
+
+        @Test
+        @DisplayName("비밀번호가 틀리면 → 401 LOGIN_FAILED (없는 아이디와 같은 응답)")
+        void wrongPassword() {
+            when(memberRepository.findByLoginId("tester")).thenReturn(Optional.of(member()));
+
+            assertErrorCode(() -> memberService.authenticate("tester", "wrong1234"), ErrorCode.LOGIN_FAILED);
+        }
+
+        @Test
+        @DisplayName("탈퇴한 회원 → 401 LOGIN_FAILED")
+        void withdrawnMember() {
+            Member member = member();
+            member.withdraw();
+            when(memberRepository.findByLoginId("tester")).thenReturn(Optional.of(member));
+
+            assertErrorCode(() -> memberService.authenticate("tester", RAW_PASSWORD), ErrorCode.LOGIN_FAILED);
+        }
+
+        @Test
+        @DisplayName("비밀번호가 없는 회원(카카오 가입) → 401 LOGIN_FAILED")
+        void memberWithoutPassword() {
+            Member kakaoMember = new Member("kakao", null, "카카오회원");
+            when(memberRepository.findByLoginId("kakao")).thenReturn(Optional.of(kakaoMember));
+
+            assertErrorCode(() -> memberService.authenticate("kakao", RAW_PASSWORD), ErrorCode.LOGIN_FAILED);
+        }
+    }
+
+    @Nested
+    @DisplayName("회원 조회")
+    class GetMember {
+
+        @Test
+        @DisplayName("없는 회원 번호 → 404 MEMBER_NOT_FOUND")
+        void notFound() {
+            when(memberRepository.findById(99L)).thenReturn(Optional.empty());
+
+            assertErrorCode(() -> memberService.getMember(99L), ErrorCode.MEMBER_NOT_FOUND);
+        }
+    }
+
+    private void assertErrorCode(ThrowingCallable call, ErrorCode expected) {
+        assertThatThrownBy(call)
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(expected);
+    }
+}
