@@ -1,13 +1,18 @@
 package com.team02.catservice.post.controller;
 
 import com.team02.catservice.global.response.ApiResponse;
+import com.team02.catservice.global.response.PageResponse;
 import com.team02.catservice.post.dto.PostCreateRequest;
 import com.team02.catservice.post.dto.PostResponse;
+import com.team02.catservice.post.dto.PostSummaryResponse;
 import com.team02.catservice.post.dto.PostUpdateRequest;
-import com.team02.catservice.post.entity.Post;
 import com.team02.catservice.post.service.PostService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -42,5 +47,14 @@ public class PostController {
     public ApiResponse<Void> delete(@AuthenticationPrincipal Long memberId, @PathVariable Long postId){
         this.postService.deletePost(memberId, postId);
         return ApiResponse.ok("게시글을 삭제했습니다.");
+    }
+
+    @GetMapping
+    public ApiResponse<PageResponse<PostSummaryResponse>> getPosts(@PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable){
+        Page<PostSummaryResponse> posts = this.postService.getPosts(pageable);
+
+        PageResponse<PostSummaryResponse> pageResponse = PageResponse.from(posts);
+
+        return ApiResponse.ok("게시글 목록을 조회했습니다.", pageResponse);
     }
 }

@@ -4,7 +4,6 @@ import com.team02.catservice.cat.entity.Cat;
 import com.team02.catservice.cat.service.CatService;
 import com.team02.catservice.global.exception.BusinessException;
 import com.team02.catservice.global.exception.ErrorCode;
-import com.team02.catservice.global.exception.GlobalExceptionHandler;
 import com.team02.catservice.member.entity.Member;
 import com.team02.catservice.member.service.MemberService;
 import com.team02.catservice.post.dto.PostCreateRequest;
@@ -20,10 +19,10 @@ import com.team02.catservice.tag.service.TagService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.awt.print.Pageable;
 import java.util.List;
 
 @Service
@@ -110,9 +109,14 @@ public class PostService {
         Page<Post> posts = this.postRepository.findByMemberId(memberId, pageable);
 
         return posts.map(PostSummaryResponse::from);
-
     }
 
+    @Transactional(readOnly = true)
+    public Page<PostSummaryResponse> getPosts(Pageable pageable){
+        Page<Post> posts = this.postRepository.findAll(pageable);
+
+        return posts.map(PostSummaryResponse::from);
+    }
 
 }
 
