@@ -38,7 +38,7 @@ public class MyCatController {
             Pageable pageable
     ) {
         PageResponse<CatResponse> data = PageResponse.from(catService.getMyCats(memberId, pageable));
-        return ResponseEntity.ok(ApiResponse.ok("내 고양이 목록을 조회했습니다", data));
+        return ResponseEntity.ok(ApiResponse.ok("내 고양이 목록을 조회했습니다.", data));
     }
 
 }
