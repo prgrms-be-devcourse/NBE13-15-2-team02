@@ -45,5 +45,28 @@ public class CommentService {
         return this.commentRepository.findByPostId(postId, pageable).map(CommentResponse::from);
     }
 
+    private Comment getComment(Long commentId){
+        return this.commentRepository.findById(commentId).orElseThrow(() -> new BusinessException(ErrorCode.COMMENT_NOT_FOUND));
+    }
+
+    @Transactional
+    public CommentResponse update(Long memberId, Long commentId, CommentRequest request){
+        Comment comment = getComment(commentId);
+
+        comment.validateWriter(memberId);
+
+        comment.updateContent(request.content());
+
+        return CommentResponse.from(comment);
+    }
+
+    @Transactional
+    public void delete(Long memberId, Long commentId){
+        Comment comment = getComment(commentId);
+
+        comment.validateWriter(memberId);
+
+        this.commentRepository.delete(comment);
+    }
 
 }

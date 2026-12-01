@@ -36,4 +36,16 @@ public class CommentController {
         PageResponse<CommentResponse> pageResponse = PageResponse.from(comments);
         return ApiResponse.ok("댓글 목록을 조회했습니다.", pageResponse);
     }
+
+    @PatchMapping("/comments/{commentId}")
+    public ApiResponse<CommentResponse> updateComment(@AuthenticationPrincipal Long memberId, @PathVariable Long commentId, @Valid @RequestBody CommentRequest request){
+        CommentResponse commentResponse = this.commentService.update(memberId, commentId, request);
+        return ApiResponse.ok("댓글을 수정했습니다.", commentResponse);
+    }
+
+    @DeleteMapping("/comments/{commentId}")
+    public ApiResponse<Void> deleteComment(@AuthenticationPrincipal Long memberId, @PathVariable Long commentId){
+        this.commentService.delete(memberId, commentId);
+        return ApiResponse.ok("댓글을 삭제했습니다.");
+    }
 }
