@@ -1,12 +1,10 @@
 # 고양이 API 호출 예시. 담당: 정민성
 # 준비: 서버를 띄우면 개발용 시드 회원 1, 2(tester, tester2)와 프리셋 태그 12개(data.sql)가 들어간다.
 #       이 파일에서는 회원 2를 보호자(고양이 등록자), 회원 1을 다른 회원으로 쓴다.
-# 인증: [0-1], [0-2]로 로그인해서 받은 Access Token을 변수에 저장하고, 이후 요청은 Authorization 헤더로 보낸다.
-#       Access Token은 30분짜리라, 401 TOKEN_EXPIRED가 나오면 [0-1], [0-2]를 다시 실행한다.
-# 비밀번호: 저장소가 공개라 이 파일에 적지 않는다. http/http-client.private.env.json에 두고
-#           실행할 때 환경을 local로 고른다. (이 파일은 .gitignore에 들어 있어야 한다)
-#           { "local": { "member_password": "시드 회원 비밀번호" } }
-# 순서: [0]부터 차례로 실행한다. [1], [2]에서 저장한 catId를 뒤 요청들이 쓴다.
+# 인증: 먼저 auth.http의 [2]~[3]으로 로그인한다. 거기서 저장한 token1(회원 1), token2(회원 2)를
+#       이 파일의 Authorization 헤더로 쓴다. Access Token은 30분짜리라, 401 TOKEN_EXPIRED가 나오면
+#       auth.http의 [2]~[3]을 다시 실행한다.
+# 순서: 로그인 [1]부터 차례로 실행한다. [1], [2]에서 저장한 catId를 뒤 요청들이 쓴다.
 
 @host = localhost:8080
 
@@ -14,36 +12,22 @@
 # 로그인
 # ===========================================================================
 
-### [0-1] 회원 2(tester2) 로그인 - 200, accessToken을 member2_token으로 저장
-POST http://{{host}}/api/v1/auth/login
-Content-Type: application/json
+### [1] auth.http의 로그인 [2]~[3] 먼저 실행
 
-{ "loginId": "tester2", "password": "{{member_password}}" }
-
-> {% client.global.set("member2_token", response.body.data.accessToken); %}
-
-### [0-2] 회원 1(tester) 로그인 - 200, accessToken을 member1_token으로 저장
-POST http://{{host}}/api/v1/auth/login
-Content-Type: application/json
-
-{ "loginId": "tester", "password": "{{member_password}}" }
-
-> {% client.global.set("member1_token", response.body.data.accessToken); %}
-
-### [0-3] 토큰 없이 고양이 등록 - 401 UNAUTHORIZED
+### [2] 토큰 없이 고양이 등록 - 401 UNAUTHORIZED
 POST http://{{host}}/api/v1/cats
 Content-Type: application/json
 
 { "name": "익명냥", "type": "PET" }
 
-### [0-4] 잘못된 토큰으로 고양이 등록 - 401
+### [3] 잘못된 토큰으로 고양이 등록 - 401
 POST http://{{host}}/api/v1/cats
 Content-Type: application/json
 Authorization: Bearer invalid-token
 
 { "name": "익명냥", "type": "PET" }
 
-### [0-5] 토큰 없이 고양이 목록·태그 목록 - 200, GET은 공개
+### [4] 토큰 없이 고양이 목록·태그 목록 - 200, GET은 공개
 GET http://{{host}}/api/v1/cats
 
 ###
@@ -56,7 +40,7 @@ GET http://{{host}}/api/v1/tags
 ### [1] 고양이 등록 (회원 2) - 201, 태그는 정규화되어 "치즈" 1개만 남고 "밥을빨리먹음"은 FREE로 생성. 응답의 catId를 cat_id로 저장
 POST http://{{host}}/api/v1/cats
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 {
   "name": "나비",
@@ -74,7 +58,7 @@ Authorization: Bearer {{member2_token}}
 ### [2] 길고양이 등록 (회원 2) - 201, 생략한 breed·gender·neutered는 UNKNOWN. 응답의 catId를 stray_id로 저장
 POST http://{{host}}/api/v1/cats
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 {
   "name": "까미",
@@ -87,14 +71,14 @@ Authorization: Bearer {{member2_token}}
 ### [3] 이름 없이 등록 (회원 2) - 400
 POST http://{{host}}/api/v1/cats
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "name": "", "type": "PET" }
 
 ### [4] 태그 11개로 등록 (회원 2) - 400 TAG_LIMIT_EXCEEDED
 POST http://{{host}}/api/v1/cats
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 {
   "name": "태그부자",
@@ -105,14 +89,14 @@ Authorization: Bearer {{member2_token}}
 ### [5] 21자 태그로 등록 (회원 2) - 400 INVALID_TAG_NAME
 POST http://{{host}}/api/v1/cats
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "name": "긴태그", "type": "PET", "tags": ["가나다라마바사아자차카타파하가나다라마바사"] }
 
 ### [6] 미래 출생연도로 등록 (회원 2) - 400
 POST http://{{host}}/api/v1/cats
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "name": "미래냥", "type": "PET", "birthYear": 2099 }
 
@@ -141,11 +125,11 @@ GET http://{{host}}/api/v1/cats?type=DOG
 
 ### [13] 내가 등록한 고양이 목록 (회원 2) - 200, 나비·까미 포함
 GET http://{{host}}/api/v1/members/me/cats?page=0&size=10
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 ### [14] 내가 등록한 고양이 목록 (회원 1) - 200, 등록한 고양이가 없어 빈 목록
 GET http://{{host}}/api/v1/members/me/cats?page=0&size=10
-Authorization: Bearer {{member1_token}}
+Authorization: Bearer {{token1}}
 
 # ===========================================================================
 # 수정
@@ -154,21 +138,21 @@ Authorization: Bearer {{member1_token}}
 ### [15] 수정 (회원 2) - 200, 보낸 필드만 바뀌고 이름·태그는 그대로
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "neutered": "YES", "description": "중성화 수술을 마쳤어요." }
 
 ### [16] 태그 교체 (회원 2) - 200, 태그가 "개냥이", "얌전함", "치즈"로 바뀜
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "tags": ["개냥이", "얌전함", "치즈"] }
 
 ### [17] 남의 고양이 수정 (회원 1) - 403
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}
 Content-Type: application/json
-Authorization: Bearer {{member1_token}}
+Authorization: Bearer {{token1}}
 
 { "name": "내꺼" }
 
@@ -180,21 +164,21 @@ Authorization: Bearer {{member1_token}}
 ### [18] 공고 열기 (회원 2) - 200, adoptionStatus AVAILABLE
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}/adoption-status
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "adoptionStatus": "AVAILABLE" }
 
 ### [19] 이미 열린 공고 다시 열기 (회원 2) - 409 INVALID_ADOPTION_STATUS
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}/adoption-status
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "adoptionStatus": "AVAILABLE" }
 
 ### [20] 공고 중인 고양이를 길고양이로 변경 (회원 2) - 409
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "type": "STRAY" }
 
@@ -204,28 +188,28 @@ GET http://{{host}}/api/v1/cats?adoptionStatus=AVAILABLE
 ### [22] 길고양이 공고 열기 (회원 2) - 409, 구조(RESCUED) 후에만 가능
 PATCH http://{{host}}/api/v1/cats/{{stray_id}}/adoption-status
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "adoptionStatus": "AVAILABLE" }
 
 ### [23] 남의 고양이 공고 닫기 (회원 1) - 403
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}/adoption-status
 Content-Type: application/json
-Authorization: Bearer {{member1_token}}
+Authorization: Bearer {{token1}}
 
 { "adoptionStatus": "NONE" }
 
 ### [24] RESERVED로 직접 변경 (회원 2) - 400, 예약·완료는 입양 신청 흐름에서만 바뀜
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}/adoption-status
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "adoptionStatus": "RESERVED" }
 
 ### [25] 공고 닫기 (회원 2) - 200, adoptionStatus NONE
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}/adoption-status
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "adoptionStatus": "NONE" }
 
@@ -236,11 +220,11 @@ Authorization: Bearer {{member2_token}}
 
 ### [26] 남의 고양이 삭제 (회원 1) - 403
 DELETE http://{{host}}/api/v1/cats/{{stray_id}}
-Authorization: Bearer {{member1_token}}
+Authorization: Bearer {{token1}}
 
 ### [27] 삭제 (회원 2) - 200, data는 null
 DELETE http://{{host}}/api/v1/cats/{{stray_id}}
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 ### [28] 삭제한 고양이 상세 - 404
 GET http://{{host}}/api/v1/cats/{{stray_id}}
@@ -252,14 +236,14 @@ GET http://{{host}}/api/v1/cats/{{stray_id}}
 ### [29] 공고 다시 열기 (회원 2) - 200
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}/adoption-status
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "adoptionStatus": "AVAILABLE" }
 
 ### [30] 입양 신청 (회원 1) - 201, 응답의 adoptionId를 cat_adoption_id로 저장
 POST http://{{host}}/api/v1/adoptions
 Content-Type: application/json
-Authorization: Bearer {{member1_token}}
+Authorization: Bearer {{token1}}
 
 { "catId": {{cat_id}}, "message": "나비를 키우고 싶어요" }
 
@@ -267,23 +251,22 @@ Authorization: Bearer {{member1_token}}
 
 ### [31] 진행 중 신청이 있는 고양이 삭제 (회원 2) - 409, 신청 이력이 있으면 삭제 불가
 DELETE http://{{host}}/api/v1/cats/{{cat_id}}
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 ### [32] 공고 닫기 (회원 2) - 200, 남은 REQUESTED 신청은 REJECTED로 바뀜
 PATCH http://{{host}}/api/v1/cats/{{cat_id}}/adoption-status
 Content-Type: application/json
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 { "adoptionStatus": "NONE" }
 
 ### [33] 거절됐는지 확인 (신청자 1) - 200, status REJECTED
 GET http://{{host}}/api/v1/adoptions/{{cat_adoption_id}}
-Authorization: Bearer {{member1_token}}
+Authorization: Bearer {{token1}}
 
-# 34 업데이트 후 재확인
 ### [34] 끝난 신청만 있는 고양이 삭제 (회원 2) - 409, 신청 이력(REJECTED)이 있어 삭제 불가
 DELETE http://{{host}}/api/v1/cats/{{cat_id}}
-Authorization: Bearer {{member2_token}}
+Authorization: Bearer {{token2}}
 
 ### [35] 삭제가 막혔는지 확인 - 200, 고양이가 그대로 조회됨
 GET http://{{host}}/api/v1/cats/{{cat_id}}
