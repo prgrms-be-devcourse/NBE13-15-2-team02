@@ -533,7 +533,7 @@ score(고양이) = 3 × |성격 태그 겹침| + 2 × |외모 태그 겹침|
 | 메서드 | 경로                  | 설명                  | 권한   | 상태 |
 |--------|-----------------------|-----------------------|--------|------|
 | GET    | `/members/me`         | 내 정보 조회          | 로그인 | ✅   |
-| PATCH  | `/members/me`         | 닉네임·비밀번호 수정  | 로그인 | 🚧   |
+| PATCH  | `/members/me`         | 닉네임·비밀번호 수정  | 로그인 | ✅   |
 | DELETE | `/members/me`         | 탈퇴                  | 로그인 | ✅   |
 | GET    | `/members/{memberId}` | 다른 회원 프로필 조회 | 공개   | ✅   |
 
@@ -818,7 +818,7 @@ Swagger UI에서는 `POST /api/v1/auth/login`으로 받은 Access Token을 오�
 | `RecommendationRankerTest`       | 9    | 추천 정렬: 점수순, 같은 점수는 최근 등록순, 개수 제한, 선호 태그 없음, 빈 후보                                                                                                                      |
 | `Nbe13152Team02ApplicationTests` | 1    | 앱 컨텍스트 로딩                                                                                                                                                                                    |
 | `JwtTokenProviderTest`           | 6    | JWT 생성·검증: 회원 번호 복원, 매번 다른 토큰, refresh를 access로 사용, 위조, 만료, 형식 오류 (Mockito 없이 직접 조립)                                                                              |
-| `MemberServiceTest`              | 11   | 회원가입(비밀번호 해시, 아이디·닉네임 중복 409), 로그인 확인(성공, 없는 아이디·틀린 비밀번호·탈퇴·비밀번호 없음 401 공통), 회원 조회 404, 회원 탈퇴(상태 변경·이벤트 발행, 중복 탈퇴 404) (Mockito) |
+| `MemberServiceTest`              | 17   | 회원가입(비밀번호 해시, 아이디·닉네임 중복 409), 로그인 확인(성공, 없는 아이디·틀린 비밀번호·탈퇴·비밀번호 없음 401 공통), 회원 조회 404, 내 정보 수정(닉네임 변경·같은 닉네임 통과·중복 409·빈 요청 400·비밀번호 변경·현재 비밀번호 틀림 400), 회원 탈퇴(상태 변경·이벤트 발행, 중복 탈퇴 404) (Mockito) |
 
 단위 테스트는 스프링 없이 JUnit과 Mockito로 작성해 DB 없이 빠르게 돕니다.
 다만 단위 테스트는 `@EventListener`가 실제로 등록됐는지는 확인하지 못하므로, 이벤트를 발행하는 쪽이 올라오면 앱을 띄워서 연결도 확인합니다.
@@ -880,7 +880,7 @@ dev   ◀── feat/*, fix/*, chore/*  (작업별 브랜치, PR로 통합)
 |--------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------|
 | **global**   | 공통 응답(`ApiResponse`, `ErrorResponse`, `PageResponse`), 예외 처리, `BaseEntity`, JPA Auditing, Swagger 설정, JWT 생성·검증(`JwtTokenProvider`), 인증 필터, 401·403 핸들러, 주소별 권한 규칙                                                                                                                                       | -                                                      |
 | **auth**     | 회원가입 API (입력 검증, 중복 검사 409, BCrypt 저장), 로그인 API (Access·Refresh Token 발급), `RefreshToken` 엔티티 (회원당 1개, 재로그인 시 교체), 토큰 재발급 API (Refresh Token 검증·DB 비교 후 교체), 로그아웃 API (Refresh Token 삭제)                                                                                          | -                                                      |
-| **member**   | `Member` 엔티티, repository, `MemberService`(조회, 가입, 로그인 확인), 개발용 시드 회원, 내 정보 조회·탈퇴 API, 프로필 조회 API, 탈퇴 이벤트(`MemberWithdrawnEvent`)                                                                                                                                                                 | 내 정보 수정                                           |
+| **member**   | `Member` 엔티티, repository, `MemberService`(조회, 가입, 로그인 확인), 개발용 시드 회원, 내 정보 조회·탈퇴 API, 프로필 조회 API, 탈퇴 이벤트(`MemberWithdrawnEvent`), 내 정보 수정 API(닉네임·비밀번호)                                                                                                                                                                 | -                                           |
 | **tag**      | `Tag`, `TagType`, `MemberPreferredTag` 엔티티, `TagService`(정규화·조회·생성), `PreferredTagService`(선호 태그 조회·교체), repository, DTO, 프리셋 시드(`data.sql`), 태그 API, 선호 태그 API                                                                                                                                         | -                                                      |
 | **cat**      | `Cat`, `CatTag`와 enum들, 입양 상태 전이 도메인 메서드, 이벤트 3종, `CatService`(등록·조회·수정·삭제, 공고 열기·닫기, 입양 상태 변경과 비관적 락, 추천 후보·태그 일괄 조회), repository, DTO, 고양이 API 7개(등록·목록·상세·수정·삭제·공고·내 고양이)                                                                                | -                                                      |
 | **post**     | `Post`, `PostTag`, `PostCategory`, 요청·응답 DTO, repository, 삭제 이벤트 수신, 게시글 API 8개(작성·목록·상세·수정·삭제·좋아요·좋아요 취소·내가 쓴 글), `PostLike`                                                                                                                                                                   | -                                                      |
