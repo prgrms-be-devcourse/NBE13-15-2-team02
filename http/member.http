@@ -61,3 +61,78 @@ POST http://{{host}}/api/v1/auth/reissue
 Content-Type: application/json
 
 { "refreshToken": "{{byeRefresh}}" }
+
+### [14] 닉네임 수정 (회원 1) - 200
+PATCH http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{ "nickname": "테스트회원1수정" }
+
+### [15] 닉네임 원래대로 - 200
+PATCH http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{ "nickname": "테스트회원1" }
+
+### [16] 지금 내 닉네임 그대로 - 200 (나와 같은 건 중복 아님)
+PATCH http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{ "nickname": "테스트회원1" }
+
+### [17] 다른 회원이 쓰는 닉네임 - 409 DUPLICATE_NICKNAME
+PATCH http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{ "nickname": "테스트회원2" }
+
+### [18] 아무것도 안 보냄 - 400 "수정할 값이 없습니다."
+PATCH http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{ }
+
+### [19] 1자 닉네임 - 400 INVALID_INPUT
+PATCH http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{ "nickname": "가" }
+
+### [20] 비밀번호 변경, 현재 비밀번호 틀림 (회원 3) - 400 "현재 비밀번호가 올바르지 않습니다."
+PATCH http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token3}}
+Content-Type: application/json
+
+{ "currentPassword": "wrong1234", "newPassword": "newpass1234" }
+
+### [21] 비밀번호 변경 성공 (회원 3) - 200
+PATCH http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token3}}
+Content-Type: application/json
+
+{ "currentPassword": "password1234", "newPassword": "newpass1234" }
+
+### [22] 옛 비밀번호로 로그인 - 401 LOGIN_FAILED
+POST http://{{host}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "tester3", "password": "password1234" }
+
+### [23] 새 비밀번호로 로그인 - 200
+POST http://{{host}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "tester3", "password": "newpass1234" }
+
+### [24] 비밀번호 원래대로 되돌리기 (회원 3) - 200
+PATCH http://{{host}}/api/v1/members/me
+Authorization: Bearer {{token3}}
+Content-Type: application/json
+
+{ "currentPassword": "newpass1234", "newPassword": "password1234" }

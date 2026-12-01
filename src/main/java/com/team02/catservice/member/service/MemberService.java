@@ -1,14 +1,16 @@
 package com.team02.catservice.member.service;
-import com.team02.catservice.member.event.MemberWithdrawnEvent;
-import org.springframework.context.ApplicationEventPublisher;
+
 import com.team02.catservice.global.exception.BusinessException;
 import com.team02.catservice.global.exception.ErrorCode;
 import com.team02.catservice.member.dto.MemberProfileResponse;
 import com.team02.catservice.member.dto.MemberResponse;
+import com.team02.catservice.member.dto.MemberUpdateRequest;                       // [수정]
 import com.team02.catservice.member.entity.Member;
 import com.team02.catservice.member.entity.MemberStatus;
+import com.team02.catservice.member.event.MemberWithdrawnEvent;
 import com.team02.catservice.member.repository.MemberRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,7 +71,38 @@ public class MemberService {
         return MemberProfileResponse.from(getActiveMember(memberId));
     }
 
+    // [수정] 내 정보 수정 (PATCH /members/me): 보낸 값만 바꿈
+    @Transactional
+    public MemberResponse updateMyInfo(Long memberId, MemberUpdateRequest request) {
+        // 0. 아무것도 안 보냈으면 400
+        if (request.nickname() == null && request.newPassword() == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "수정할 값이 없습니다.");
+        }
+        Member member = getActiveMember(memberId);   // 없거나 탈퇴했으면 404
+
+        // 1. 닉네임: 지금 내 닉네임과 다를 때만 중복 검사 후 변경
+        if (request.nickname() != null && !request.nickname().equals(member.getNickname())) {
+            if (memberRepository.existsByNickname(request.nickname())) {
+                throw new BusinessException(ErrorCode.DUPLICATE_NICKNAME);   // 409
+            }
+            member.changeNickname(request.nickname());
+        }
+
+        // 2. 비밀번호: 현재 비밀번호가 맞을 때만 새 비밀번호(해시)로 변경
+        if (request.newPassword() != null) {
+            if (request.currentPassword() == null
+                    || member.getPassword() == null   // 카카오 가입 회원은 비밀번호가 없음
+                    || !passwordEncoder.matches(request.currentPassword(), member.getPassword())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "현재 비밀번호가 올바르지 않습니다.");
+            }
+            member.changePassword(passwordEncoder.encode(request.newPassword()));
+        }
+
+        return MemberResponse.from(member);
+    }
+
     // 회원 탈퇴 (DELETE /members/me): 상태만 WITHDRAWN으로 바꾸고, 탈퇴 이벤트 발행
+    // member는 auth를 참조할 수 없어서(README 참조 규칙), Refresh Token 삭제는 auth가 이벤트를 받아서 처리
     @Transactional
     public void withdraw(Long memberId) {
         Member member = getActiveMember(memberId);   // 없거나 이미 탈퇴했으면 404
