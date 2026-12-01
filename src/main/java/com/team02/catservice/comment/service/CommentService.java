@@ -4,11 +4,15 @@ import com.team02.catservice.comment.dto.CommentRequest;
 import com.team02.catservice.comment.dto.CommentResponse;
 import com.team02.catservice.comment.entity.Comment;
 import com.team02.catservice.comment.repository.CommentRepository;
+import com.team02.catservice.global.exception.BusinessException;
+import com.team02.catservice.global.exception.ErrorCode;
 import com.team02.catservice.member.entity.Member;
 import com.team02.catservice.member.service.MemberService;
 import com.team02.catservice.post.entity.Post;
 import com.team02.catservice.post.service.PostService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +36,13 @@ public class CommentService {
 
         return CommentResponse.from(comment);
 
+    }
+
+    @Transactional(readOnly = true)
+    public Page<CommentResponse> getComments(Long postId, Pageable pageable){
+        this.postService.getPost(postId);
+
+        return this.commentRepository.findByPostId(postId, pageable).map(CommentResponse::from);
     }
 
 
