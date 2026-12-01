@@ -252,11 +252,11 @@ src/main/java/com/team02/catservice
 `cat`이 `ApplicationEventPublisher`로 이벤트를 발행하고, 받는 쪽이 `@EventListener`로 처리합니다.
 리스너는 발행한 쪽과 같은 스레드, 같은 트랜잭션에서 실행되어 **예외를 던지면 발행한 쪽의 작업도 함께 롤백**됩니다.
 
-| 이벤트 (`cat/event`)               | 발행 시점           | 받는 쪽이 하는 일                                                              |
-|------------------------------------|---------------------|--------------------------------------------------------------------------------|
-| `CatDeletionRequestedEvent(catId)` | 고양이 삭제 전      | `adoption`: 진행 중 신청이 있으면 `INVALID_ADOPTION_STATUS`(409)로 삭제를 막음 |
-| `CatAdoptionClosedEvent(catId)`    | 입양 공고를 닫을 때 | `adoption`: 남은 `REQUESTED` 신청을 모두 거절                                  |
-| `CatDeletedEvent(catId)`           | 고양이 삭제 때      | `post`: 연결된 게시글의 `cat`을 null로                                         |
+| 이벤트 (`cat/event`)               | 발행 시점           | 받는 쪽이 하는 일                                                                               |
+|------------------------------------|---------------------|-------------------------------------------------------------------------------------------------|
+| `CatDeletionRequestedEvent(catId)` | 고양이 삭제 전      | `adoption`: 신청 이력이 하나라도 있으면(상태 무관) `INVALID_ADOPTION_STATUS`(409)로 삭제를 막음 |
+| `CatAdoptionClosedEvent(catId)`    | 입양 공고를 닫을 때 | `adoption`: 남은 `REQUESTED` 신청을 모두 거절                                                   |
+| `CatDeletedEvent(catId)`           | 고양이 삭제 때      | `post`: 연결된 게시글의 `cat`을 null로                                                          |
 
 > 같은 방식으로 게시글 삭제 때 댓글을 지우는 일도 이벤트로 처리할 예정입니다. (`post` → `comment` 참조 금지)
 
@@ -376,7 +376,7 @@ erDiagram
 | `member_preferred_tag` | 추천에 쓰는 선호 태그 (매핑, 프리셋만 허용)       | (`member_id`, `tag_id`)  | ✅   |
 | `post`                 | 게시글. 입양·분실 글은 고양이 연결이 필수         | -                        | ✅   |
 | `post_tag`             | 게시글 해시태그 (매핑)                            | (`post_id`, `tag_id`)    | ✅   |
-| `post_like`            | 게시글 좋아요 (매핑)                              | (`member_id`, `post_id`) | 🚧   |
+| `post_like`            | 게시글 좋아요 (매핑)                              | (`post_id`, `member_id`) | ✅   |
 | `comment`              | 댓글                                              | -                        | 🚧   |
 | `adoption_request`     | 입양 신청. 신청 한 건의 진행 상태를 보관          | -                        | ✅   |
 | `refresh_token`        | Refresh Token. 재발급 때 교체, 로그아웃 때 삭제   | `member_id`              | ✅   |
@@ -395,11 +395,11 @@ erDiagram
 
 ### 삭제 규칙
 
-| 대상        | 규칙                                                                                                         |
-|-------------|--------------------------------------------------------------------------------------------------------------|
-| 회원 탈퇴   | `status`만 `WITHDRAWN`으로 변경. 글과 댓글은 남기고 작성자를 '탈퇴한 회원'으로 표시                          |
-| 게시글 삭제 | 댓글, 좋아요, 태그 매핑을 함께 삭제                                                                          |
-| 고양이 삭제 | 진행 중(`REQUESTED`, `APPROVED`) 신청이 있으면 삭제 불가(409). 삭제할 때 연결된 게시글의 `cat`은 null로 변경 |
+| 대상        | 규칙                                                                                                                                                                |
+|-------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 회원 탈퇴   | `status`만 `WITHDRAWN`으로 변경. 글과 댓글은 남기고 작성자를 '탈퇴한 회원'으로 표시                                                                                 |
+| 게시글 삭제 | 댓글, 좋아요, 태그 매핑을 함께 삭제                                                                                                                                 |
+| 고양이 삭제 | 입양 신청 이력이 하나라도 있으면(상태 무관) 삭제 불가(409). 입양 기록을 보존하기 위함이며, 끝난 신청도 보존 대상이다. 삭제할 때 연결된 게시글의 `cat`은 null로 변경 |
 
 ---
 
@@ -541,15 +541,14 @@ score(고양이) = 3 × |성격 태그 겹침| + 2 × |외모 태그 겹침|
 
 | 메서드 | 경로                    | 설명                                                                | 권한   | 상태 |
 |--------|-------------------------|---------------------------------------------------------------------|--------|------|
-| POST   | `/posts`                | 글 작성                                                             | 로그인 | 🚧   |
-| GET    | `/posts`                | 목록 조회 (`category`, `keyword`, `tag` 필터, `sort`: latest·likes) | 공개   | 🚧   |
-| GET    | `/posts/{postId}`       | 상세 조회                                                           | 공개   | 🚧   |
-| PATCH  | `/posts/{postId}`       | 수정                                                                | 본인   | 🚧   |
-| DELETE | `/posts/{postId}`       | 삭제                                                                | 본인   | 🚧   |
-| POST   | `/posts/{postId}/likes` | 좋아요                                                              | 로그인 | 🚧   |
-| DELETE | `/posts/{postId}/likes` | 좋아요 취소                                                         | 로그인 | 🚧   |
-| GET    | `/members/me/posts`     | 내가 쓴 글                                                          | 로그인 | 🚧   |
-
+| POST   | `/posts`                | 글 작성                                                             | 로그인 | ✅   |
+| GET    | `/posts`                | 목록 조회 (`category`, `keyword`, `tag` 필터, `sort`: latest·likes) | 공개   | ✅   |
+| GET    | `/posts/{postId}`       | 상세 조회                                                           | 공개   | ✅   |
+| PATCH  | `/posts/{postId}`       | 수정                                                                | 본인   | ✅   |
+| DELETE | `/posts/{postId}`       | 삭제                                                                | 본인   | ✅   |
+| POST   | `/posts/{postId}/likes` | 좋아요                                                              | 로그인 | ✅   |
+| DELETE | `/posts/{postId}/likes` | 좋아요 취소                                                         | 로그인 | ✅   |
+| GET    | `/members/me/posts`     | 내가 쓴 글                                                          | 로그인 | ✅   |
 ### Comment
 
 | 메서드 | 경로                       | 설명      | 권한   | 상태 |
@@ -563,22 +562,20 @@ score(고양이) = 3 × |성격 태그 겹침| + 2 × |외모 태그 겹침|
 
 | 메서드 | 경로                            | 설명                                                                | 권한   | 상태 |
 |--------|---------------------------------|---------------------------------------------------------------------|--------|------|
-| POST   | `/cats`                         | 고양이 등록                                                         | 로그인 | 🚧   |
-| GET    | `/cats`                         | 목록 조회 (`type`, `adoptionStatus`, `breed`, `gender`, `tag` 필터) | 공개   | 🚧   |
-| GET    | `/cats/{catId}`                 | 상세 조회                                                           | 공개   | 🚧   |
-| PATCH  | `/cats/{catId}`                 | 수정                                                                | 본인   | 🚧   |
-| DELETE | `/cats/{catId}`                 | 삭제                                                                | 본인   | 🚧   |
-| PATCH  | `/cats/{catId}/adoption-status` | 입양 공고 열기·닫기 (`NONE` ↔ `AVAILABLE`)                          | 본인   | 🚧   |
-| GET    | `/members/me/cats`              | 내가 등록한 고양이                                                  | 로그인 | 🚧   |
-
+| POST   | `/cats`                         | 고양이 등록                                                         | 로그인 | ✅   |
+| GET    | `/cats`                         | 목록 조회 (`type`, `adoptionStatus`, `breed`, `gender`, `tag` 필터) | 공개   | ✅   |
+| GET    | `/cats/{catId}`                 | 상세 조회                                                           | 공개   | ✅   |
+| PATCH  | `/cats/{catId}`                 | 수정                                                                | 본인   | ✅   |
+| DELETE | `/cats/{catId}`                 | 삭제                                                                | 본인   | ✅   |
+| PATCH  | `/cats/{catId}/adoption-status` | 입양 공고 열기·닫기 (`NONE` ↔ `AVAILABLE`)                          | 본인   | ✅   |
+| GET    | `/members/me/cats`              | 내가 등록한 고양이                                                  | 로그인 | ✅   |
 ### Tag
 
 | 메서드 | 경로                         | 설명                               | 권한   | 상태 |
 |--------|------------------------------|------------------------------------|--------|------|
-| GET    | `/tags`                      | 태그 목록 (`type`, `keyword` 필터) | 공개   | 🚧   |
-| GET    | `/members/me/preferred-tags` | 내 선호 태그 조회                  | 로그인 | 🚧   |
-| PUT    | `/members/me/preferred-tags` | 선호 태그 전체 교체 (`tagIds`)     | 로그인 | 🚧   |
-
+| GET    | `/tags`                      | 태그 목록 (`type`, `keyword` 필터) | 공개   | ✅   |
+| GET    | `/members/me/preferred-tags` | 내 선호 태그 조회                  | 로그인 | ✅   |
+| PUT    | `/members/me/preferred-tags` | 선호 태그 전체 교체 (`tagIds`)     | 로그인 | ✅   |
 ### Adoption
 
 | 메서드 | 경로                               | 설명                           | 권한          | 상태 |
@@ -810,16 +807,18 @@ Swagger UI에서는 `POST /api/v1/auth/login`으로 받은 Access Token을 오�
 - 전체 테스트에는 앱 컨텍스트를 띄우는 `contextLoads` 테스트가 있어, **DB와 `.env`가 준비된 상태**에서 실행해야 합니다.
 - **컴파일 통과가 앱 기동을 보장하지 않습니다.** JPA 매핑 오류는 앱을 실행해야 드러나므로, 엔티티를 추가한 PR은 앱 기동까지 확인합니다.
 
-| 테스트                           | 개수 | 무엇을 검증하나                                                                                                              |
-|----------------------------------|------|------------------------------------------------------------------------------------------------------------------------------|
-| `AdoptionRequestStatusTest`      | 28   | 입양 신청 상태 전이: 허용된 전이, 허용되지 않은 전이, 끝난 상태, 진행 중 판별                                                |
-| `RecommendationScorerTest`       | 11   | 추천 점수: 명세서 계산 예, 가중치, 경계 케이스(겹침 없음, 빈 태그, 같은 이름·다른 종류)                                      |
-| `AdoptionEventListenerTest`      | 5    | 이벤트 리스너: 삭제 막기, 남은 신청 거절 (Mockito)                                                                           |
-| `AdoptionResponseTest`           | 3    | 신청을 응답으로 변환: 모든 필드 옮김, 탈퇴한 회원은 "탈퇴한 회원"으로 표시                                                   |
-| `AdoptionServiceTest`            | 35   | 내가 보낸·받은 신청 목록, 신청, 승인·거절·완료·취소(고양이 상태 연동, 권한 403), 신청 상세 (Mockito)                         |
-| `RecommendationServiceTest`      | 7    | 추천 서비스: 점수순 정렬과 겹친 태그, 신청한 고양이 제외, 선호 태그 없음, 후보 없음, `size` 제한, 자유 태그 미반영 (Mockito) |
-| `RecommendationRankerTest`       | 9    | 추천 정렬: 점수순, 같은 점수는 최근 등록순, 개수 제한, 선호 태그 없음, 빈 후보                                               |
-| `Nbe13152Team02ApplicationTests` | 1    | 앱 컨텍스트 로딩                                                                                                             |
+| 테스트                           | 개수 | 무엇을 검증하나                                                                                                                                                                                     |
+|----------------------------------|------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `AdoptionRequestStatusTest`      | 28   | 입양 신청 상태 전이: 허용된 전이, 허용되지 않은 전이, 끝난 상태, 진행 중 판별                                                                                                                       |
+| `RecommendationScorerTest`       | 11   | 추천 점수: 명세서 계산 예, 가중치, 경계 케이스(겹침 없음, 빈 태그, 같은 이름·다른 종류)                                                                                                             |
+| `AdoptionEventListenerTest`      | 6    | 이벤트 리스너: 신청 이력이 있으면(상태 무관) 삭제 막기, 공고 닫으면 남은 신청 거절 (Mockito)                                                                                                        |
+| `AdoptionResponseTest`           | 3    | 신청을 응답으로 변환: 모든 필드 옮김, 탈퇴한 회원은 "탈퇴한 회원"으로 표시                                                                                                                          |
+| `AdoptionServiceTest`            | 35   | 내가 보낸·받은 신청 목록, 신청, 승인·거절·완료·취소(고양이 상태 연동, 권한 403), 신청 상세 (Mockito)                                                                                                |
+| `RecommendationServiceTest`      | 7    | 추천 서비스: 점수순 정렬과 겹친 태그, 신청한 고양이 제외, 선호 태그 없음, 후보 없음, `size` 제한, 자유 태그 미반영 (Mockito)                                                                        |
+| `RecommendationRankerTest`       | 9    | 추천 정렬: 점수순, 같은 점수는 최근 등록순, 개수 제한, 선호 태그 없음, 빈 후보                                                                                                                      |
+| `Nbe13152Team02ApplicationTests` | 1    | 앱 컨텍스트 로딩                                                                                                                                                                                    |
+| `JwtTokenProviderTest`           | 6    | JWT 생성·검증: 회원 번호 복원, 매번 다른 토큰, refresh를 access로 사용, 위조, 만료, 형식 오류 (Mockito 없이 직접 조립)                                                                              |
+| `MemberServiceTest`              | 11   | 회원가입(비밀번호 해시, 아이디·닉네임 중복 409), 로그인 확인(성공, 없는 아이디·틀린 비밀번호·탈퇴·비밀번호 없음 401 공통), 회원 조회 404, 회원 탈퇴(상태 변경·이벤트 발행, 중복 탈퇴 404) (Mockito) |
 
 단위 테스트는 스프링 없이 JUnit과 Mockito로 작성해 DB 없이 빠르게 돕니다.
 다만 단위 테스트는 `@EventListener`가 실제로 등록됐는지는 확인하지 못하므로, 이벤트를 발행하는 쪽이 올라오면 앱을 띄워서 연결도 확인합니다.
@@ -875,16 +874,16 @@ dev   ◀── feat/*, fix/*, chore/*  (작업별 브랜치, PR로 통합)
 
 ## 구현 현황
 
-> 기준: `dev` 브랜치 (2026-11-27). ✅ 완료, 🚧 예정
+> 기준: `dev` 브랜치 (2026-12-01). ✅ 완료, 🚧 예정
 
 | 도메인       | ✅ 구현됨                                                                                                                                                                                                                                                                                                                            | 🚧 예정                                                |
 |--------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------|
 | **global**   | 공통 응답(`ApiResponse`, `ErrorResponse`, `PageResponse`), 예외 처리, `BaseEntity`, JPA Auditing, Swagger 설정, JWT 생성·검증(`JwtTokenProvider`), 인증 필터, 401·403 핸들러, 주소별 권한 규칙                                                                                                                                       | -                                                      |
-| **auth**     | 회원가입 API (입력 검증, 중복 검사 409, BCrypt 저장), 로그인 API (Access·Refresh Token 발급), `RefreshToken` 엔티티 (회원당 1개, 재로그인 시 교체), 토큰 재발급 API (Refresh Token 검증·DB 비교 후 교체), 로그아웃 API (Refresh Token 삭제)                                                                                                                                                                                   | -                                  |
-| **member**   | `Member` 엔티티, repository, `MemberService`(조회, 가입, 로그인 확인), 개발용 시드 회원, 내 정보 조회·탈퇴 API, 프로필 조회 API, 탈퇴 이벤트(`MemberWithdrawnEvent`)                                                                                                                                                                                                                                              | 내 정보 수정                    |
-| **tag**      | `Tag`, `TagType`, `MemberPreferredTag` 엔티티, `TagService`(정규화·조회·생성), `PreferredTagService`(선호 태그 조회·교체), repository, DTO                                                                                                                                                                                           | 프리셋 시드(`data.sql`), 태그 API, 선호 태그 API       |
-| **cat**      | `Cat`, `CatTag`와 enum들, 입양 상태 전이 도메인 메서드, 이벤트 3종, `CatService`(등록·조회·수정·삭제, 공고 열기·닫기, 입양 상태 변경과 비관적 락, 추천 후보·태그 일괄 조회), repository, DTO                                                                                                                                         | 고양이 API (컨트롤러)                                  |
-| **post**     | `Post`, `PostTag`, `PostCategory`, 요청·응답 DTO, repository, 삭제 이벤트 수신                                                                                                                                                                                                                                                       | 게시글 API(CRUD, 검색, 좋아요), `PostLike`             |
+| **auth**     | 회원가입 API (입력 검증, 중복 검사 409, BCrypt 저장), 로그인 API (Access·Refresh Token 발급), `RefreshToken` 엔티티 (회원당 1개, 재로그인 시 교체), 토큰 재발급 API (Refresh Token 검증·DB 비교 후 교체), 로그아웃 API (Refresh Token 삭제)                                                                                          | -                                                      |
+| **member**   | `Member` 엔티티, repository, `MemberService`(조회, 가입, 로그인 확인), 개발용 시드 회원, 내 정보 조회·탈퇴 API, 프로필 조회 API, 탈퇴 이벤트(`MemberWithdrawnEvent`)                                                                                                                                                                 | 내 정보 수정                                           |
+| **tag**      | `Tag`, `TagType`, `MemberPreferredTag` 엔티티, `TagService`(정규화·조회·생성), `PreferredTagService`(선호 태그 조회·교체), repository, DTO, 프리셋 시드(`data.sql`), 태그 API, 선호 태그 API                                                                                                                                         | -                                                      |
+| **cat**      | `Cat`, `CatTag`와 enum들, 입양 상태 전이 도메인 메서드, 이벤트 3종, `CatService`(등록·조회·수정·삭제, 공고 열기·닫기, 입양 상태 변경과 비관적 락, 추천 후보·태그 일괄 조회), repository, DTO, 고양이 API 7개(등록·목록·상세·수정·삭제·공고·내 고양이)                                                                                | -                                                      |
+| **post**     | `Post`, `PostTag`, `PostCategory`, 요청·응답 DTO, repository, 삭제 이벤트 수신, 게시글 API 8개(작성·목록·상세·수정·삭제·좋아요·좋아요 취소·내가 쓴 글), `PostLike`                                                                                                                                                                   | -                                                      |
 | **comment**  | -                                                                                                                                                                                                                                                                                                                                    | 전체                                                   |
 | **adoption** | 상태 전이 규칙, `AdoptionRequest` 엔티티와 repository, 요청·응답 DTO, 이벤트 리스너, `AdoptionService`와 **입양 API 8개** (신청, 신청 상세, 내가 보낸 신청, 받은 신청, 승인, 거절, 완료, 취소), 추천 점수 계산과 점수순 정렬(`RecommendationScorer`, `RecommendationRanker`), **추천 서비스·API** (`GET /adoptions/recommendations`) | 추천 성능 개선(후보 수가 많을 때의 구조 변경, 논의 중) |
 
