@@ -69,4 +69,9 @@ public class CommentService {
         this.commentRepository.delete(comment);
     }
 
+    @Transactional
+    public void deleteAllByPost(Long postId){
+        this.commentRepository.deleteByPostId(postId);
+    }
+
 }
