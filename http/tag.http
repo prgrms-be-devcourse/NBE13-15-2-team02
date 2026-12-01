@@ -1,0 +1,157 @@
+# 태그 API 호출 예시. 담당: 정민성
+# 준비: 서버를 띄우면 개발용 시드 회원 1, 2(tester, tester2)와 프리셋 태그 12개(data.sql)가 들어간다.
+#       이 파일에서는 회원 2로 선호 태그를 설정하고, 회원 1은 회원별로 분리되는지 확인할 때 쓴다.
+# 인증: 먼저 auth.http의 [2]~[3]으로 로그인한다. 거기서 저장한 token1(회원 1), token2(회원 2)를
+#       이 파일의 Authorization 헤더로 쓴다. Access Token은 30분짜리라, 401 TOKEN_EXPIRED가 나오면
+#       auth.http의 [2]~[3]을 다시 실행한다.
+# 태그 id: DB마다 다를 수 있어서 숫자로 적지 않는다. [2], [3], [11]에서 응답의 tagId를 변수로 저장해 쓴다.
+# 순서: 인증 확인 [1]부터 차례로 실행한다.
+
+@host = localhost:8080
+
+# ===========================================================================
+# 인증 확인
+# ===========================================================================
+
+### [1] auth.http의 로그인 [2]~[3] 먼저 실행
+
+### [2] 토큰 없이 내 선호 태그 조회 - 401 UNAUTHORIZED
+GET http://{{host}}/api/v1/members/me/preferred-tags
+
+### [3] 토큰 없이 태그 목록 - 200, GET은 공개
+GET http://{{host}}/api/v1/tags
+
+# ===========================================================================
+# 태그 목록
+# ===========================================================================
+
+### [1] 태그 전체 목록 - 200, 프리셋 12개가 id 순으로 앞에 나오고 그 뒤에 자유 태그
+GET http://{{host}}/api/v1/tags?page=0&size=20
+
+### [2] 외모 태그만 - 200, 6개(장모, 단모, 치즈, 고등어, 턱시도, 삼색). 첫 번째 tagId를 appearance_tag_id로 저장
+GET http://{{host}}/api/v1/tags?type=APPEARANCE
+
+> {% client.global.set("appearance_tag_id", response.body.data.content[0].tagId); %}
+
+### [3] 성격 태그만 - 200, 6개(개냥이, 얌전함, 활발함, 겁많음, 먹보, 수다쟁이). 앞의 두 tagId를 personality_tag_id1·2로 저장
+GET http://{{host}}/api/v1/tags?type=PERSONALITY
+
+> {%
+    client.global.set("personality_tag_id1", response.body.data.content[0].tagId);
+    client.global.set("personality_tag_id2", response.body.data.content[1].tagId);
+%}
+
+### [4] 검색어 "개냥" - 200, "개냥이" 포함
+GET http://{{host}}/api/v1/tags?keyword=개냥
+
+### [5] 검색어 "#개냥" - 200, #은 무시되어 [4]와 같은 결과
+GET http://{{host}}/api/v1/tags?keyword=%23개냥
+
+### [6] 검색어 "개 냥" (공백 포함) - 200, 공백은 무시되어 [4]와 같은 결과
+GET http://{{host}}/api/v1/tags?keyword=개%20냥
+
+### [7] 종류 + 검색어 - 200, 외모 태그 중 "치즈"만
+GET http://{{host}}/api/v1/tags?type=APPEARANCE&keyword=치즈
+
+### [8] 잘못된 종류 - 400
+GET http://{{host}}/api/v1/tags?type=DOG
+
+### [9] size를 100으로 요청 - 200, 응답의 size가 최대값 50으로 제한됨
+GET http://{{host}}/api/v1/tags?page=0&size=100
+
+# ===========================================================================
+# 자유 태그 준비 (선호 태그에 자유 태그를 넣으면 거절되는지 확인할 때 쓴다)
+# ===========================================================================
+
+### [10] 자유 태그를 붙여 고양이 등록 (회원 2) - 201, "태그 테스트용"은 "태그테스트용" FREE 태그로 생성. catId를 tag_test_cat_id로 저장
+POST http://{{host}}/api/v1/cats
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "name": "태그시험냥", "type": "PET", "tags": ["태그 테스트용"] }
+
+> {% client.global.set("tag_test_cat_id", response.body.data.catId); %}
+
+### [11] 자유 태그만 검색 - 200, "태그테스트용" 포함. 첫 번째 tagId를 free_tag_id로 저장
+GET http://{{host}}/api/v1/tags?type=FREE&keyword=태그테스트용
+
+> {% client.global.set("free_tag_id", response.body.data.content[0].tagId); %}
+
+###
+# ===========================================================================
+# 내 선호 태그
+# ===========================================================================
+
+### [12] 내 선호 태그 조회 (회원 2) - 200, 처음에는 빈 목록
+GET http://{{host}}/api/v1/members/me/preferred-tags
+Authorization: Bearer {{token2}}
+
+### [13] 선호 태그 설정: 성격 2개 + 외모 1개 (회원 2) - 200, 3개 반환
+PUT http://{{host}}/api/v1/members/me/preferred-tags
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "tagIds": [{{personality_tag_id1}}, {{personality_tag_id2}}, {{appearance_tag_id}}] }
+
+### [14] 내 선호 태그 조회 (회원 2) - 200, 3개. 외모(APPEARANCE) → 성격(PERSONALITY) 순
+GET http://{{host}}/api/v1/members/me/preferred-tags
+Authorization: Bearer {{token2}}
+
+### [15] 일부 겹치게 교체 (회원 2) - 200, 겹치는 태그가 있어도 유니크 충돌 없이 2개로 교체
+PUT http://{{host}}/api/v1/members/me/preferred-tags
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "tagIds": [{{personality_tag_id1}}, {{appearance_tag_id}}] }
+
+### [16] 같은 id 중복 요청 (회원 2) - 200, 중복은 하나로 합쳐져 1개
+PUT http://{{host}}/api/v1/members/me/preferred-tags
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "tagIds": [{{personality_tag_id1}}, {{personality_tag_id1}}] }
+
+### [17] 자유 태그를 선호 태그로 설정 (회원 2) - 400, 프리셋(외모·성격)만 가능
+PUT http://{{host}}/api/v1/members/me/preferred-tags
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "tagIds": [{{personality_tag_id1}}, {{free_tag_id}}] }
+
+### [18] 없는 태그 id (회원 2) - 404 TAG_NOT_FOUND
+PUT http://{{host}}/api/v1/members/me/preferred-tags
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "tagIds": [999999] }
+
+### [19] tagIds 없이 요청 (회원 2) - 400, 모두 지우려면 빈 배열을 보내야 함
+PUT http://{{host}}/api/v1/members/me/preferred-tags
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{}
+
+### [20] 실패한 요청 뒤 조회 (회원 2) - 200, [16]의 1개가 그대로 남아 있음 (실패한 교체는 롤백)
+GET http://{{host}}/api/v1/members/me/preferred-tags
+Authorization: Bearer {{token2}}
+
+### [21] 다른 회원의 선호 태그 조회 (회원 1) - 200, 회원 2 설정과 무관하게 빈 목록
+GET http://{{host}}/api/v1/members/me/preferred-tags
+Authorization: Bearer {{token1}}
+
+### [22] 빈 배열로 교체 (회원 2) - 200, 선호 태그가 모두 지워져 빈 목록
+PUT http://{{host}}/api/v1/members/me/preferred-tags
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "tagIds": [] }
+
+###
+# ===========================================================================
+# 정리
+# ===========================================================================
+
+### [23] [10]에서 만든 고양이 삭제 (회원 2) - 200, 입양 신청 이력이 없어 삭제 가능
+DELETE http://{{host}}/api/v1/cats/{{tag_test_cat_id}}
+Authorization: Bearer {{token2}}
