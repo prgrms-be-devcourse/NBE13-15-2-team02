@@ -6,6 +6,7 @@ import com.team02.catservice.member.entity.Member;
 import com.team02.catservice.member.repository.MemberRepository;
 import com.team02.catservice.member.entity.MemberStatus;
 import com.team02.catservice.member.event.MemberWithdrawnEvent;
+import com.team02.catservice.member.dto.MemberUpdateRequest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
@@ -142,6 +143,75 @@ class MemberServiceTest {
             when(memberRepository.findById(99L)).thenReturn(Optional.empty());
 
             assertErrorCode(() -> memberService.getMember(99L), ErrorCode.MEMBER_NOT_FOUND);
+        }
+    }
+
+    @Nested
+    @DisplayName("내 정보 수정")
+    class Update {
+
+        @Test
+        @DisplayName("닉네임만 보내면 닉네임이 바뀐다")
+        void changeNickname() {
+            Member member = member();
+            when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+            when(memberRepository.existsByNickname("새닉네임")).thenReturn(false);
+
+            memberService.updateMyInfo(1L, new MemberUpdateRequest("새닉네임", null, null));
+
+            assertThat(member.getNickname()).isEqualTo("새닉네임");
+        }
+
+        @Test
+        @DisplayName("지금 내 닉네임을 그대로 보내면 중복 검사 없이 통과한다")
+        void sameNickname() {
+            Member member = member();   // 닉네임 "테스터"
+            when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+
+            memberService.updateMyInfo(1L, new MemberUpdateRequest("테스터", null, null));
+
+            verify(memberRepository, never()).existsByNickname(any());   // 중복 검사를 안 했는지
+        }
+
+        @Test
+        @DisplayName("다른 회원이 쓰는 닉네임 → 409 DUPLICATE_NICKNAME")
+        void duplicateNickname() {
+            when(memberRepository.findById(1L)).thenReturn(Optional.of(member()));
+            when(memberRepository.existsByNickname("남의닉네임")).thenReturn(true);
+
+            assertErrorCode(() -> memberService.updateMyInfo(1L, new MemberUpdateRequest("남의닉네임", null, null)),
+                    ErrorCode.DUPLICATE_NICKNAME);
+        }
+
+        @Test
+        @DisplayName("아무것도 안 보내면 400 INVALID_INPUT")
+        void nothingToUpdate() {
+            assertErrorCode(() -> memberService.updateMyInfo(1L, new MemberUpdateRequest(null, null, null)),
+                    ErrorCode.INVALID_INPUT);
+        }
+
+        @Test
+        @DisplayName("현재 비밀번호가 맞으면 새 비밀번호(해시)로 바뀐다")
+        void changePassword() {
+            Member member = member();
+            when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+
+            memberService.updateMyInfo(1L, new MemberUpdateRequest(null, RAW_PASSWORD, "newpass1234"));
+
+            assertThat(passwordEncoder.matches("newpass1234", member.getPassword())).isTrue();   // 새 비밀번호와 맞음
+            assertThat(passwordEncoder.matches(RAW_PASSWORD, member.getPassword())).isFalse();   // 옛 비밀번호는 안 맞음
+        }
+
+        @Test
+        @DisplayName("현재 비밀번호가 틀리면 400, 비밀번호는 그대로")
+        void wrongCurrentPassword() {
+            Member member = member();
+            String before = member.getPassword();
+            when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+
+            assertErrorCode(() -> memberService.updateMyInfo(1L, new MemberUpdateRequest(null, "wrong1234", "newpass1234")),
+                    ErrorCode.INVALID_INPUT);
+            assertThat(member.getPassword()).isEqualTo(before);   // 안 바뀌었는지
         }
     }
 
