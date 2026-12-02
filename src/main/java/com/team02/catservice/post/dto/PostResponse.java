@@ -31,7 +31,7 @@ public record PostResponse(
                 post.getImageUrl(),
                 post.getLikeCount(),
                 post.getMember().getId(),
-                post.getMember().getNickname(),
+                post.getMember().getDisplayNickname(),
                 post.getCat() == null ? null : post.getCat().getId(),
                 post.getPostTags().stream()
                         .map(PostTag::getTag)

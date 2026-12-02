@@ -18,7 +18,7 @@ public record CommentResponse(
                 comment.getId(),
                 comment.getContent(),
                 comment.getMember().getId(),
-                comment.getMember().getNickname(), //TODO 탈퇴한 회원
+                comment.getMember().getDisplayNickname(),
                 comment.getCreatedAt(),
                 comment.getUpdatedAt()
         );
