@@ -20,7 +20,7 @@ public record PostSummaryResponse(
                 post.getId(),
                 post.getTitle(),
                 post.getCategory(),
-                post.getMember().getNickname(),
+                post.getMember().getDisplayNickname(),
                 post.getLikeCount(),
                 post.getCreatedAt()
         );

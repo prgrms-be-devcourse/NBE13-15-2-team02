@@ -56,4 +56,8 @@ public class Member extends BaseEntity {
         this.status = MemberStatus.WITHDRAWN;
     }
 
+    public String getDisplayNickname(){
+        return this.status == MemberStatus.WITHDRAWN ? "탈퇴한 회원" : this.nickname;
+    }
+
 }
