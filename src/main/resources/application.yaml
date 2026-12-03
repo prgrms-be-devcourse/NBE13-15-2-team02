@@ -23,6 +23,27 @@ spring:
     init:
       mode: always # MySQL 같은 외부 DB에서도 data.sql 실행
       encoding: UTF-8 # 한글 태그 이름 깨짐 방지
+  security:
+    oauth2:
+      client:
+        registration:
+          kakao:
+            # 카카오 키가 .env에 없어도 서버가 켜지도록 기본값을 둠 (카카오 로그인만 실패)
+            # 뒤에 붙인 :kakao-client-id-not-set은 "못 찾으면 이 글자를 대신 넣어라"는 기본값
+            client-id: ${KAKAO_CLIENT_ID:kakao-client-id-not-set}
+            client-secret: ${KAKAO_CLIENT_SECRET:kakao-client-secret-not-set}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: profile_nickname
+            client-name: Kakao
+        provider:
+          kakao:
+            authorization-uri: https://kauth.kakao.com/oauth/authorize
+            token-uri: https://kauth.kakao.com/oauth/token
+            user-info-uri: https://kapi.kakao.com/v2/user/me
+            user-info-authentication-method: header
+            user-name-attribute: id
 jwt:
   secret: ${JWT_SECRET}
   access-expiration-seconds: 1800
