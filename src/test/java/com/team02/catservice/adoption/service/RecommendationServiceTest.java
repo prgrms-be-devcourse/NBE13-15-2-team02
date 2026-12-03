@@ -3,27 +3,34 @@ package com.team02.catservice.adoption.service;
 import com.team02.catservice.adoption.dto.RecommendationResult;
 import com.team02.catservice.adoption.dto.RecommendedCatResponse;
 import com.team02.catservice.adoption.repository.AdoptionRequestRepository;
+import com.team02.catservice.cat.dto.ScoredCatCandidate;
 import com.team02.catservice.cat.entity.Cat;
 import com.team02.catservice.cat.service.CatService;
 import com.team02.catservice.tag.dto.TagResponse;
-import com.team02.catservice.tag.entity.Tag;
 import com.team02.catservice.tag.entity.TagType;
 import com.team02.catservice.tag.service.PreferredTagService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
+/**
+ * [성능 개선, 26.12.03] 점수 계산·정렬·개수 제한은 CatService/CatRepository(DB)로 옮겨졌다.
+ * 이 서비스가 지금 책임지는 건: 선호 태그를 성격·외모 id로 나눠 넘기기, 신청한 고양이 제외 목록 전달,
+ * 반환된 상위 N개에 대해서만 matchedTags(추천 이유) 계산하기, 선호 태그 유무 분기.
+ */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("추천 서비스 (getRecommendations)")
 class RecommendationServiceTest {
@@ -47,7 +54,7 @@ class RecommendationServiceTest {
                 catService,
                 preferredTagService,
                 adoptionRequestRepository,
-                new RecommendationRanker(new RecommendationScorer()));
+                new RecommendationScorer());
     }
 
     /** 명세서 계산 예의 선호 태그: 개냥이, 얌전함(성격), 장모(외모) */
@@ -58,93 +65,101 @@ class RecommendationServiceTest {
                 new TagResponse(1L, "장모", TagType.APPEARANCE));
     }
 
-    private Tag tag(String name, TagType type) {
-        Tag tag = mock(Tag.class);
-        lenient().when(tag.getName()).thenReturn(name);
-        lenient().when(tag.getType()).thenReturn(type);
-        return tag;
-    }
-
-    private Cat cat(Long id, String name, LocalDateTime createdAt, Tag... tags) {
+    private Cat cat(Long id, String name, LocalDateTime createdAt) {
         Cat cat = mock(Cat.class);
         lenient().when(cat.getId()).thenReturn(id);
         lenient().when(cat.getName()).thenReturn(name);
         lenient().when(cat.getCreatedAt()).thenReturn(createdAt);
-        lenient().when(cat.getTags()).thenReturn(List.of(tags));
         return cat;
     }
 
-    /** 나비: 개냥이, 얌전함, 단모 → 6점 */
-    private Cat nabi() {
-        return cat(12L, "나비", BASE, tag("개냥이", TagType.PERSONALITY), tag("얌전함", TagType.PERSONALITY),
-                tag("단모", TagType.APPEARANCE));
-    }
-
-    /** 치즈: 개냥이, 장모, 치즈 → 5점 */
-    private Cat cheese() {
-        return cat(7L, "치즈", BASE, tag("개냥이", TagType.PERSONALITY), tag("장모", TagType.APPEARANCE),
-                tag("치즈", TagType.APPEARANCE));
-    }
-
-    /** 까미: 장모, 턱시도, 활발함 → 2점 */
-    private Cat kami() {
-        return cat(3L, "까미", BASE, tag("장모", TagType.APPEARANCE), tag("턱시도", TagType.APPEARANCE),
-                tag("활발함", TagType.PERSONALITY));
-    }
-
     @Test
-    @DisplayName("선호 태그와 겹치는 순서로 정렬되고 점수와 겹친 태그가 담긴다")
-    void orders_by_score_with_matched_tags() {
-        List<Cat> candidates = List.of(kami(), nabi(), cheese());
+    @DisplayName("선호 태그를 성격·외모 id로 나눠 CatService에 넘기고, DB가 돌려준 순서·점수 그대로 쓰되 matchedTags를 채운다")
+    void queries_db_with_split_tag_ids_and_fills_matched_tags() {
         when(preferredTagService.getPreferredTags(1L)).thenReturn(preferredTags());
-        when(catService.getRecommendationCandidates(1L)).thenReturn(candidates);
-        when(adoptionRequestRepository.findCatIdsByApplicantId(1L)).thenReturn(List.of());
+        when(adoptionRequestRepository.findCatIdsByApplicantId(1L)).thenReturn(List.of(99L));
+
+        // DB가 이미 점수순으로 정렬해서 돌려준다고 가정 (나비 6점, 치즈 5점)
+        when(catService.getTopRecommendationCandidates(
+                eq(1L), anyList(), anyList(), anyCollection(), anyInt(), eq(10)))
+                .thenReturn(List.of(
+                        new ScoredCatCandidate(12L, "나비", BASE, 6),
+                        new ScoredCatCandidate(7L, "치즈", BASE, 5)));
+
+        when(catService.getTagsByCatIds(List.of(12L, 7L))).thenReturn(Map.of(
+                12L, List.of(
+                        new TagResponse(7L, "개냥이", TagType.PERSONALITY),
+                        new TagResponse(8L, "얌전함", TagType.PERSONALITY),
+                        new TagResponse(2L, "단모", TagType.APPEARANCE)),
+                7L, List.of(
+                        new TagResponse(7L, "개냥이", TagType.PERSONALITY),
+                        new TagResponse(1L, "장모", TagType.APPEARANCE),
+                        new TagResponse(3L, "치즈", TagType.APPEARANCE))
+        ));
 
         RecommendationResult result = recommendationService.getRecommendations(1L, 10);
 
+        // 성격/외모 id가 올바르게 나뉘어 넘어갔는지
+        ArgumentCaptor<List<Long>> personalityCaptor = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<Long>> appearanceCaptor = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<Collection<Long>> excludedCaptor = ArgumentCaptor.forClass(Collection.class);
+        verify(catService).getTopRecommendationCandidates(
+                eq(1L), personalityCaptor.capture(), appearanceCaptor.capture(),
+                excludedCaptor.capture(), eq(CatService.DEFAULT_CANDIDATE_POOL_SIZE), eq(10));
+        assertThat(personalityCaptor.getValue()).containsExactlyInAnyOrder(7L, 8L);
+        assertThat(appearanceCaptor.getValue()).containsExactly(1L);
+        assertThat(excludedCaptor.getValue()).containsExactly(99L);
+
+        // DB가 준 순서·점수를 그대로 쓰고, matchedTags만 새로 채움
         assertThat(result.hasPreferredTags()).isTrue();
-        assertThat(result.cats()).extracting(RecommendedCatResponse::name).containsExactly("나비", "치즈", "까미");
-        assertThat(result.cats()).extracting(RecommendedCatResponse::score).containsExactly(6, 5, 2);
+        assertThat(result.cats()).extracting(RecommendedCatResponse::name).containsExactly("나비", "치즈");
+        assertThat(result.cats()).extracting(RecommendedCatResponse::score).containsExactly(6, 5);
         assertThat(result.cats().get(0).matchedTags()).containsExactlyInAnyOrder("개냥이", "얌전함");
         assertThat(result.cats().get(1).matchedTags()).containsExactlyInAnyOrder("개냥이", "장모");
     }
 
     @Test
-    @DisplayName("내가 신청한 적이 있는 고양이는 추천에서 빠진다")
-    void excludes_cats_already_applied_to() {
-        List<Cat> candidates = List.of(nabi(), cheese(), kami());
-        when(preferredTagService.getPreferredTags(1L)).thenReturn(preferredTags());
-        when(catService.getRecommendationCandidates(1L)).thenReturn(candidates);
-        when(adoptionRequestRepository.findCatIdsByApplicantId(1L)).thenReturn(List.of(7L));
-
-        RecommendationResult result = recommendationService.getRecommendations(1L, 10);
-
-        assertThat(result.cats()).extracting(RecommendedCatResponse::catId).containsExactly(12L, 3L);
-    }
-
-    @Test
-    @DisplayName("선호 태그가 없으면 최근 등록순으로 돌려주고 선호 태그 없음을 알린다")
-    void returns_latest_first_when_no_preferred_tags() {
-        Cat older = cat(1L, "먼저", BASE.minusDays(2));
-        Cat newest = cat(2L, "최근", BASE);
-        Cat middle = cat(3L, "중간", BASE.minusDays(1));
+    @DisplayName("선호 태그가 없으면 getRecentAvailableCats를 쓰고, 점수 0·matchedTags 빈 리스트로 돌려준다")
+    void uses_recent_available_cats_when_no_preferred_tags() {
+        List<Cat> recentCats = List.of(cat(2L, "최근", BASE), cat(3L, "중간", BASE.minusDays(1)));
         when(preferredTagService.getPreferredTags(1L)).thenReturn(List.of());
-        when(catService.getRecommendationCandidates(1L)).thenReturn(List.of(older, newest, middle));
         when(adoptionRequestRepository.findCatIdsByApplicantId(1L)).thenReturn(List.of());
+        when(catService.getRecentAvailableCats(eq(1L), anyCollection(), eq(10))).thenReturn(recentCats);
 
         RecommendationResult result = recommendationService.getRecommendations(1L, 10);
 
         assertThat(result.hasPreferredTags()).isFalse();
-        assertThat(result.cats()).extracting(RecommendedCatResponse::name).containsExactly("최근", "중간", "먼저");
+        assertThat(result.cats()).extracting(RecommendedCatResponse::name).containsExactly("최근", "중간");
         assertThat(result.cats()).extracting(RecommendedCatResponse::score).containsOnly(0);
+        assertThat(result.cats()).allMatch(c -> c.matchedTags().isEmpty());
+        verify(catService, never())
+                .getTopRecommendationCandidates(anyLong(), anyList(), anyList(), anyCollection(), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("이미 신청한 고양이 id 목록을 CatService에 그대로 전달한다")
+    void passes_applied_cat_ids_through() {
+        when(preferredTagService.getPreferredTags(1L)).thenReturn(preferredTags());
+        when(adoptionRequestRepository.findCatIdsByApplicantId(1L)).thenReturn(List.of(5L, 6L));
+        when(catService.getTopRecommendationCandidates(eq(1L), anyList(), anyList(), anyCollection(), anyInt(), anyInt()))
+                .thenReturn(List.of());
+        when(catService.getTagsByCatIds(List.of())).thenReturn(Map.of());
+
+        recommendationService.getRecommendations(1L, 10);
+
+        ArgumentCaptor<Collection<Long>> excludedCaptor = ArgumentCaptor.forClass(Collection.class);
+        verify(catService).getTopRecommendationCandidates(eq(1L), anyList(), anyList(), excludedCaptor.capture(), anyInt(), anyInt());
+        assertThat(excludedCaptor.getValue()).containsExactlyInAnyOrder(5L, 6L);
     }
 
     @Test
     @DisplayName("후보가 없으면 빈 목록을 돌려준다")
     void returns_empty_when_no_candidates() {
         when(preferredTagService.getPreferredTags(1L)).thenReturn(preferredTags());
-        when(catService.getRecommendationCandidates(1L)).thenReturn(List.of());
         when(adoptionRequestRepository.findCatIdsByApplicantId(1L)).thenReturn(List.of());
+        when(catService.getTopRecommendationCandidates(eq(1L), anyList(), anyList(), anyCollection(), anyInt(), anyInt()))
+                .thenReturn(List.of());
+        when(catService.getTagsByCatIds(List.of())).thenReturn(Map.of());
 
         RecommendationResult result = recommendationService.getRecommendations(1L, 10);
 
@@ -153,42 +168,36 @@ class RecommendationServiceTest {
     }
 
     @Test
-    @DisplayName("신청한 고양이를 빼고 남은 후보가 없으면 빈 목록을 돌려준다")
-    void returns_empty_when_all_candidates_applied() {
-        List<Cat> candidates = List.of(nabi());
+    @DisplayName("size를 그대로 CatService에 넘긴다 (개수 제한은 DB가 함)")
+    void passes_size_through() {
         when(preferredTagService.getPreferredTags(1L)).thenReturn(preferredTags());
-        when(catService.getRecommendationCandidates(1L)).thenReturn(candidates);
-        when(adoptionRequestRepository.findCatIdsByApplicantId(1L)).thenReturn(List.of(12L));
+        when(adoptionRequestRepository.findCatIdsByApplicantId(1L)).thenReturn(List.of());
+        when(catService.getTopRecommendationCandidates(eq(1L), anyList(), anyList(), anyCollection(), anyInt(), eq(3)))
+                .thenReturn(List.of());
+        when(catService.getTagsByCatIds(List.of())).thenReturn(Map.of());
 
-        RecommendationResult result = recommendationService.getRecommendations(1L, 10);
+        recommendationService.getRecommendations(1L, 3);
 
-        assertThat(result.cats()).isEmpty();
+        verify(catService).getTopRecommendationCandidates(eq(1L), anyList(), anyList(), anyCollection(), anyInt(), eq(3));
     }
 
     @Test
-    @DisplayName("size만큼만 돌려준다")
-    void limits_result_to_size() {
-        List<Cat> candidates = List.of(kami(), nabi(), cheese());
+    @DisplayName("자유 태그는 선호 태그로 설정될 수 없으므로 성격·외모 목록에 섞이지 않는다")
+    void only_personality_and_appearance_ids_are_sent() {
         when(preferredTagService.getPreferredTags(1L)).thenReturn(preferredTags());
-        when(catService.getRecommendationCandidates(1L)).thenReturn(candidates);
         when(adoptionRequestRepository.findCatIdsByApplicantId(1L)).thenReturn(List.of());
+        when(catService.getTopRecommendationCandidates(eq(1L), anyList(), anyList(), anyCollection(), anyInt(), anyInt()))
+                .thenReturn(List.of());
+        when(catService.getTagsByCatIds(List.of())).thenReturn(Map.of());
 
-        RecommendationResult result = recommendationService.getRecommendations(1L, 2);
+        recommendationService.getRecommendations(1L, 10);
 
-        assertThat(result.cats()).extracting(RecommendedCatResponse::name).containsExactly("나비", "치즈");
-    }
-
-    @Test
-    @DisplayName("자유 태그는 점수에 반영되지 않는다")
-    void free_tags_do_not_score() {
-        Cat freeOnly = cat(1L, "자유냥", BASE, tag("개냥이", TagType.FREE));
-        when(preferredTagService.getPreferredTags(1L)).thenReturn(preferredTags());
-        when(catService.getRecommendationCandidates(1L)).thenReturn(List.of(freeOnly));
-        when(adoptionRequestRepository.findCatIdsByApplicantId(1L)).thenReturn(List.of());
-
-        RecommendationResult result = recommendationService.getRecommendations(1L, 10);
-
-        assertThat(result.cats().get(0).score()).isZero();
-        assertThat(result.cats().get(0).matchedTags()).isEmpty();
+        ArgumentCaptor<List<Long>> personalityCaptor = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<Long>> appearanceCaptor = ArgumentCaptor.forClass(List.class);
+        verify(catService).getTopRecommendationCandidates(
+                eq(1L), personalityCaptor.capture(), appearanceCaptor.capture(), anyCollection(), anyInt(), anyInt());
+        assertThat(personalityCaptor.getValue()).hasSize(2);
+        assertThat(appearanceCaptor.getValue()).hasSize(1);
+        assertThat(personalityCaptor.getValue()).doesNotContainAnyElementsOf(appearanceCaptor.getValue());
     }
 }

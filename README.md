@@ -224,9 +224,9 @@ src/main/java/com/team02/catservice
 └── adoption                    입양 신청과 추천
     ├── entity                  AdoptionRequest, AdoptionRequestStatus
     ├── repository              AdoptionRequestRepository
-    ├── service                 AdoptionService, RecommendationScorer, RecommendationRanker
+    ├── service                 AdoptionService, RecommendationService, RecommendationScorer
     ├── listener                AdoptionEventListener
-    └── dto                     AdoptionCreateRequest, AdoptionResponse, RecommendedCatResponse, RecommendationCandidate, ScoringTag, ScoreResult, Scored
+    └── dto                     AdoptionCreateRequest, AdoptionResponse, RecommendedCatResponse, ScoringTag, ScoreResult
 ```
 
 ### 계층과 참조 규칙
@@ -815,8 +815,7 @@ Swagger UI에서는 `POST /api/v1/auth/login`으로 받은 Access Token을 오�
 | `AdoptionEventListenerTest`      | 6    | 이벤트 리스너: 신청 이력이 있으면(상태 무관) 삭제 막기, 공고 닫으면 남은 신청 거절 (Mockito)                                                                                                        |
 | `AdoptionResponseTest`           | 3    | 신청을 응답으로 변환: 모든 필드 옮김, 탈퇴한 회원은 "탈퇴한 회원"으로 표시                                                                                                                          |
 | `AdoptionServiceTest`            | 35   | 내가 보낸·받은 신청 목록, 신청, 승인·거절·완료·취소(고양이 상태 연동, 권한 403), 신청 상세 (Mockito)                                                                                                |
-| `RecommendationServiceTest`      | 7    | 추천 서비스: 점수순 정렬과 겹친 태그, 신청한 고양이 제외, 선호 태그 없음, 후보 없음, `size` 제한, 자유 태그 미반영 (Mockito)                                                                        |
-| `RecommendationRankerTest`       | 9    | 추천 정렬: 점수순, 같은 점수는 최근 등록순, 개수 제한, 선호 태그 없음, 빈 후보                                                                                                                      |
+| `RecommendationServiceTest`      | 5    | 추천 서비스: 선호 태그를 성격·외모 id로 나눠 `CatService`(DB 점수 계산)에 전달, 반환된 순서·점수를 그대로 쓰고 상위 N개만 `matchedTags` 계산, 선호 태그 없으면 최근 등록순, 신청한 고양이 제외 목록 전달, 후보 없음 (Mockito)        |
 | `Nbe13152Team02ApplicationTests` | 1    | 앱 컨텍스트 로딩                                                                                                                                                                                    |
 | `JwtTokenProviderTest`           | 6    | JWT 생성·검증: 회원 번호 복원, 매번 다른 토큰, refresh를 access로 사용, 위조, 만료, 형식 오류 (Mockito 없이 직접 조립)                                                                              |
 | `MemberServiceTest`              | 17   | 회원가입(비밀번호 해시, 아이디·닉네임 중복 409), 로그인 확인(성공, 없는 아이디·틀린 비밀번호·탈퇴·비밀번호 없음 401 공통), 회원 조회 404, 내 정보 수정(닉네임 변경·같은 닉네임 통과·중복 409·빈 요청 400·비밀번호 변경·현재 비밀번호 틀림 400), 회원 탈퇴(상태 변경·이벤트 발행, 중복 탈퇴 404) (Mockito) |
@@ -886,7 +885,7 @@ dev   ◀── feat/*, fix/*, chore/*  (작업별 브랜치, PR로 통합)
 | **cat**      | `Cat`, `CatTag`와 enum들, 입양 상태 전이 도메인 메서드, 이벤트 3종, `CatService`(등록·조회·수정·삭제, 공고 열기·닫기, 입양 상태 변경과 비관적 락, 추천 후보·태그 일괄 조회), repository, DTO, 고양이 API 7개(등록·목록·상세·수정·삭제·공고·내 고양이)                                                                                | -                                                      |
 | **post**     | `Post`, `PostTag`, `PostCategory`, 요청·응답 DTO, repository, 삭제 이벤트 수신, 게시글 API 8개(작성·목록·상세·수정·삭제·좋아요·좋아요 취소·내가 쓴 글), `PostLike`                                                                                                                                                                   | -                                                      |
 | **comment**  | -                                                                                                                                                                                                                                                                                                                                    | 전체                                                   |
-| **adoption** | 상태 전이 규칙, `AdoptionRequest` 엔티티와 repository, 요청·응답 DTO, 이벤트 리스너, `AdoptionService`와 **입양 API 8개** (신청, 신청 상세, 내가 보낸 신청, 받은 신청, 승인, 거절, 완료, 취소), 추천 점수 계산과 점수순 정렬(`RecommendationScorer`, `RecommendationRanker`), **추천 서비스·API** (`GET /adoptions/recommendations`) | 추천 성능 개선(후보 수가 많을 때의 구조 변경, 논의 중) |
+| **adoption** | 상태 전이 규칙, `AdoptionRequest` 엔티티와 repository, 요청·응답 DTO, 이벤트 리스너, `AdoptionService`와 **입양 API 8개** (신청, 신청 상세, 내가 보낸 신청, 받은 신청, 승인, 거절, 완료, 취소), **추천 서비스·API** (`GET /adoptions/recommendations`, 점수 계산·정렬·개수 제한은 `CatService`가 DB에서 처리하고 `RecommendationService`는 상위 N개의 `matchedTags`만 계산) | -                                                      |
 
 ---
 
