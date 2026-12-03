@@ -15,7 +15,17 @@ import java.time.Year;
 import java.util.*;
 
 @Entity
-@Table(name = "cat")
+/*
+ * 추천 성능용 복합 인덱스 (adoption_status, created_at)
+ * 추천 후보는 "입양 가능(adoption_status = AVAILABLE)한 고양이를 최근 등록순(created_at DESC)으로 N마리"다.
+ * 이 인덱스가 있으면 DB가 테이블 전체를 읽고 정렬하는 대신, 인덱스에서 AVAILABLE 구간만 최근 순서로 읽고 멈춘다.
+ * columnList에는 필드 이름이 아니라 실제 컬럼 이름을 쓴다. (JPA 명세: 컬럼 이름)
+ * ddl-auto: update라서 서버를 재시작하면 인덱스가 자동으로 만들어진다.
+ */
+@Table(
+        name = "cat",
+        indexes = @Index(name = "idx_cat_adoption_status_created_at", columnList = "adoption_status, created_at")
+)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Cat extends BaseEntity {
