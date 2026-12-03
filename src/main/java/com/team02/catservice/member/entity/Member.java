@@ -60,4 +60,13 @@ public class Member extends BaseEntity {
         return this.status == MemberStatus.WITHDRAWN ? "탈퇴한 회원" : this.nickname;
     }
 
+    public static Member createKakaoMember(String tempLoginId, String encodedPassword, String nickname) {
+        Member member = new Member(tempLoginId, encodedPassword, nickname);
+        member.provider = Provider.KAKAO;
+        return member;
+    }
+
+    public void assignLoginId(String loginId) {
+        this.loginId = loginId;
+    }
 }
