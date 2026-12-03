@@ -21,11 +21,14 @@ import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.time.Year;
 import java.util.*;
 
@@ -39,6 +42,26 @@ public class CatService {
 
     // 추정 출생연도는 올해로부터 이 기간 안이어야 함. ex) 2026 - 30 = 1996 -> 1996 ~ 2026
     private static final int MAX_CAT_AGE = 30;
+
+    // - 추천 성능 개선 관련 상수 -
+
+    /*
+     * [추천 기본값] 추천 점수: 성격 태그 겹침 x 3 + 외모 태그 겹침 x 2
+     * cat은 adoption을 참조할 수 없어서 상수를 가져다 쓸 수 없다. 가중치를 바꿀 때는 두곳을 함께 바꾼다.
+     */
+    private static final int PERSONALITY_WEIGHT = 3;
+    private static final int APPEARANCE_WEIGHT = 2;
+
+    /**
+     * 추천 후보 풀 크기 기본값: 최근 등록된 5만 마리까지만 점수를 계산한다. (측정 5만 = 0.22초)
+     */
+    public static final int DEFAULT_CANDIDATE_POOL_SIZE = 50000;
+
+    /**
+     * 빈 IN 목록 대신 넣는 값. SQL의 IN ()은 문법 오류라서, 존재할 수 없는 id(-1) 하나를 넣어
+     * "아무것도 일치하지 않음"과 같은 결과를 만든다.
+     */
+    private static final List<Long> NO_MATCH_IDS = List.of(-1L);
 
     private final CatRepository catRepository;
     private final CatTagRepository catTagRepository; // 추천용 태그 일괄 조회 (3-1)
@@ -152,8 +175,7 @@ public class CatService {
             case NONE -> {
                 // 입양 대상 아님 -> 공고 닫기
                 cat.closeAdoption();
-                // [1] 입양 공고를 닫을 때 발행. adoption이 받아서 남은 REQUESTED 신청을 모두 거절한다
-                // [2-2] adoption이 받아서 남은 REQUESTED 신청을 모두 거절한다.
+                // [1][2-2] 입양 공고를 닫을 때 발행. adoption이 받아서 남은 REQUESTED 신청을 모두 거절한다
                 eventPublisher.publishEvent(new CatAdoptionClosedEvent(cat.getId()));
             }
             default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -165,14 +187,14 @@ public class CatService {
      * DELETE /cats/{catId}
      * <p>
      * 입양 신청 이력이 하나라도 있으면(상태 무관) 삭제할 수 없다. (409)
-     * 입양 기록을 보존하기 위한 규칙이며, 검사는 adoption의 CatDeletionRequestEvent 리스너가 한다.
+     * 입양 기록을 보존하기 위한 규칙이며, 검사는 adoption의 CatDeletionRequestedEvent 리스너가 한다.
      * (끝난 신청도 adoption_request.cat_id로 고양이를 참조하므로, 이 규칙이 FK 오류도 함께 막는다)
      */
     @Transactional
     public void deleteCat(Long memberId, Long catId) {
         Cat cat = requireOwner(memberId, catRepository.findByIdForUpdate(catId));
 
-        // [1] 고양이를 삭제하기 전에 발행. adoption이 받아서 진행 중인 신청이 있으면 예외로 막는다.
+        // [1] 고양이를 삭제하기 전에 발행. adoption이 받아서 신청 이력이 있으면 예외로 막는다.
         eventPublisher.publishEvent(new CatDeletionRequestedEvent(cat.getId())); // [2-1] adoption
 
         // [1] 고양이를 삭제할 때 발행. post가 받아서 연결된 글의 cat을 null로 바꾼다.
@@ -249,7 +271,12 @@ public class CatService {
     /**
      * 추천 후보: AVAILABLE이면서 내가 등록하지 않은 고양이를 태그까지 채워서 조회한다.
      * "이미 신청한 고양이 제외"는 신청 데이터를 가진 adoption 쪽에서 거른다.
+     * <p>
+     *
+     * @deprecated 전체 후보를 메모리에 올려 고양이가 많아지면 터진다.
+     * getTopRecommendationCandidates / getRecentAvailableCats로 대체한다.
      */
+    @Deprecated
     public List<Cat> getRecommendationCandidates(Long memberId) {
         return catRepository.findAllWithTagsByStatusExcludingMember(CatAdoptionStatus.AVAILABLE, memberId);
     }
@@ -261,29 +288,110 @@ public class CatService {
      * <p>
      * - IN 쿼리 한 번으로 가져오므로 후보가 많아도 쿼리는 1번이다 (고양이마다 조회하면 N번).
      * - 요청한 catId는 태그가 없어도 빈 리스트로 Map에 넣어 둔다.
-     *   그래서 adoption은 map.get(catId)가 null인지 따로 확인할 필요가 없다.
+     * 그래서 adoption은 map.get(catId)가 null인지 따로 확인할 필요가 없다.
      * - Map 순서는 요청한 catIds 순서를 따른다 (LinkedHashMap).
      * - ct.getCat().getId()는 cat 프록시가 가진 id라서 cat 테이블을 다시 조회하지 않는다.
      */
-     public Map<Long, List<TagResponse>> getTagsByCatIds(Collection<Long> catIds) {
-         Map<Long, List<TagResponse>> result = new LinkedHashMap<>();
+    public Map<Long, List<TagResponse>> getTagsByCatIds(Collection<Long> catIds) {
+        Map<Long, List<TagResponse>> result = new LinkedHashMap<>();
 
-         if (catIds == null || catIds.isEmpty()) {
-             return result;
-         }
+        if (catIds == null || catIds.isEmpty()) {
+            return result;
+        }
 
-         catIds.forEach(catId -> result.put(catId, new ArrayList<>()));
+        catIds.forEach(catId -> result.put(catId, new ArrayList<>()));
 
-         for (CatTag catTag : catTagRepository.findAllWithTagByCatIdIn(catIds)) {
-             result.get(catTag.getCat().getId()).add(TagResponse.from(catTag.getTag()));
-         }
+        for (CatTag catTag : catTagRepository.findAllWithTagByCatIdIn(catIds)) {
+            result.get(catTag.getCat().getId()).add(TagResponse.from(catTag.getTag()));
+        }
 
-         return result;
-     }
+        return result;
+    }
+
+    // 추천 성능 개선 - 추천 후보 조회 시작
+
+    /**
+     * [추천 성능 개선] 선호 태그가 있는 회원용 추천 후보. DB에서 점수를 계산해 상위 size마리만 돌려준다.
+     * <p>
+     * 후보: 입양 가능, 내가 등록하지 않음, excludedCatIds(이미 신청한 고양이)에 없음, 최근 등록순 candidatePollSize마리 안.
+     * 정렬: 점수 내림차순 → 등록 시간 내림차순 → id 내림차순.
+     * 선호 태그와 겹치는 태그가 없는 고양이도 0점으로 포함되므로, 후보가 size마리 이상이면 항상 size마리를 채운다.
+     *
+     * @param memberId          추천받는 회원 (본인이 등록한 고양이 제외용)
+     * @param personalityTagIds 회원의 성격 선호 태그 id (겹치면 3점)
+     * @param appearanceTagIds  회원의 외모 선호 태그 id (겹치면 2점)
+     * @param excludedCatIds    제외할 고양이 id (adoption이 넘기는 "이미 신청한 고양이")
+     * @param candidatePoolSize 최근 몇 마리까지 후보로 볼지 (기본 DEFAULT_CANDIDATE_POOL_SIZE)
+     * @param size              돌려줄 개수
+     */
+    public List<ScoredCatCandidate> getTopRecommendationCandidates(Long memberId,
+                                                                   List<Long> personalityTagIds,
+                                                                   List<Long> appearanceTagIds,
+                                                                   Collection<Long> excludedCatIds,
+                                                                   int candidatePoolSize,
+                                                                   int size) {
+        if (size <= 0 || candidatePoolSize <= 0) {
+            return List.of();
+        }
+
+        List<Object[]> rows = catRepository.findTopScoredCandidates(
+                memberId,
+                orNoMatch(personalityTagIds),
+                orNoMatch(appearanceTagIds),
+                PERSONALITY_WEIGHT,
+                APPEARANCE_WEIGHT,
+                orNoMatch(excludedCatIds),
+                candidatePoolSize,
+                size);
+
+        return rows.stream()
+                .map(CatService::toScoredCandidate)
+                .toList();
+    }
+
+    /**
+     * [추천 성능 개선] 선호 태그가 없는 회원용 추천 후보. 점수 없이 최근 등록순 상위 size마리.
+     *
+     * 후보 조건(입양 가능, 내가 등록하지 않음, excludedCatIds 제외)과 정렬 (등록 시각 → id 내림차순)은
+     * getTopRecommendationCandidates와 같다. 엔티티로 돌려주지만 태그는 fetch하지 않는다.
+     */
+    public List<Cat> getRecentAvailableCats(Long memberId, Collection<Long> excludedCatIds, int size) {
+        if (size <= 0) {
+            return List.of();
+        }
+        return catRepository.findRecentAvailable(memberId, orNoMatch(excludedCatIds), PageRequest.of(0, size));
+    }
+
 
     // - 내부 메서드 -
 
-    /** 락을 걸고, 최신 상태로 다시 읽은 고양이 (DB refresh) */
+    // - 추천 성능 개선 - 내부 메서드 -
+
+    /** null이거나 빈 목록이면 NO_MATCH_IDS로 바꾼다. (IN () 문법 오류 방지) */
+    private static Collection<Long> orNoMatch(Collection<Long> ids) {
+        return (ids == null || ids.isEmpty()) ? NO_MATCH_IDS : ids;
+    }
+
+    /**
+     * 네이티브 쿼리 결과 한 행([id, name, created_at, score])을 ScoredCatCandidate로 바꾼다.
+     * <p>
+     * 네이티브 쿼리는 엔티티를 거치지 않아서 타입이 드라이버에 맡겨진다.
+     * - id: BIGINT → Long 또는 BigInteger, score: SUM 결과 → BigDecimal 등으로 올 수 있어 Number로 받아 변환한다.
+     * - created_at: Hibernate 설정에 따라 Timestamp 또는 LocalDateTime으로 올 수 있어 둘 다 처리한다.
+     */
+    private static ScoredCatCandidate toScoredCandidate(Object[] row) {
+        Long catId = ((Number) row[0]).longValue();
+        String name = (String) row[1];
+        LocalDateTime createdAt = row[2] instanceof Timestamp timestamp
+                ? timestamp.toLocalDateTime()
+                : (LocalDateTime) row[2];
+        int score = ((Number) row[3]).intValue();
+        return new ScoredCatCandidate(catId, name, createdAt, score);
+    }
+
+    /**
+     * 락을 걸고, 최신 상태로 다시 읽은 고양이 (DB refresh)
+     */
     private Cat getCatForUpdate(Long catId) {
         Cat cat = catRepository.findByIdForUpdate(catId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.CAT_NOT_FOUND));
