@@ -13,6 +13,7 @@
 | 프로젝트명 | NBE13-15-2-team02 (고양이 커뮤니티·입양 서비스)                         |
 | 단계       | 2차 프로젝트 (2026-11-23 ~ 2026-12-08), 기능 동결 12/4, 발표 12/8       |
 | 형태       | 화면 없는 REST API. Swagger UI와 Postman으로 호출 (웹 프론트엔드는 3차) |
+| 프론트엔드 | [NBE13-15-2-team02-frontend](https://github.com/Achan-one/NBE13-15-2-team02-frontend) (React + Vite + Tailwind CSS) |
 | 문서       | 이 README, Swagger UI (`/swagger-ui/index.html`)                        |
 | 기준일     | 2026-11-26, `dev` 브랜치 (PR #21까지 반영)                              |
 
