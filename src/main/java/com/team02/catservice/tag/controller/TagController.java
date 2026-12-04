@@ -47,6 +47,6 @@ public class TagController {
             @ParameterObject @PageableDefault(sort = "id") Pageable pageable
     ) {
         PageResponse<TagResponse> data = PageResponse.from(tagService.getTags(type, keyword, pageable));
-        return ResponseEntity.ok(ApiResponse.ok("태그 목록을 조회했습니다", data));
+        return ResponseEntity.ok(ApiResponse.ok("태그 목록을 조회했습니다.", data));
     }
 }
