@@ -117,10 +117,11 @@
 
 ### 2차 선택 / 3차
 
-| 구분     | 내용                                                                                 |
-|----------|--------------------------------------------------------------------------------------|
-| 2차 선택 | 카카오 로그인, 댓글 좋아요, 대댓글, 팔로우, 구조동물 공공 API 연동, 테스트 코드 확대 |
-| 3차      | 고양이 위치 공유(지도), 이미지 업로드, 행동·거리 기반 추천 가중치                    |
+| 구분            | 내용                                                                                          |
+|-----------------|-----------------------------------------------------------------------------------------------|
+| 2차 선택 (구현) | ✅ 카카오 로그인 (Spring Security OAuth2 Client, 로그인 후 일반 로그인과 같은 JWT 발급)        |
+| 2차 선택 (예정) | 댓글 좋아요, 대댓글, 팔로우, 구조동물 공공 API 연동, 테스트 코드 확대                         |
+| 3차             | 고양이 위치 공유(지도), 이미지 업로드, 행동·거리 기반 추천 가중치                             |
 
 > 3차의 위치 공유는 길고양이의 정확한 좌표가 공개되면 학대에 악용될 수 있어, 동 단위로 흐리게 보여 주거나 로그인 회원에게만 공개하는 정책을 함께 설계합니다.
 
@@ -180,7 +181,8 @@ flowchart LR
     end
 
     RP -->|JPA| D[("MySQL")]
-    SV -.->|" 선택 기능 "| X["외부 API<br/>카카오 로그인 · 공공데이터포털"]
+    F -.->|" 카카오 로그인 (OAuth2) "| K["카카오<br/>인가 · 토큰 · 사용자 정보"]
+    SV -.->|" 선택 기능 (예정) "| X["외부 API<br/>공공데이터포털"]
 ```
 
 | 구성 요소       | 기술                                                | 역할                                               |
@@ -189,7 +191,7 @@ flowchart LR
 | API 서버        | Java, Spring Boot, Spring Security, Spring Data JPA | 인증, 요청 처리, 비즈니스 규칙                     |
 | 데이터베이스    | MySQL                                               | 회원, 게시글, 고양이, 태그, 입양 신청 저장         |
 | API 문서        | springdoc-openapi                                   | 코드에서 Swagger UI 문서를 자동 생성               |
-| 외부 API (선택) | 카카오 로그인, 공공데이터포털                       | 소셜 로그인, 보호소 고양이 정보                    |
+| 외부 API (선택) | 카카오 로그인 ✅, 공공데이터포털 🚧                 | 소셜 로그인, 보호소 고양이 정보                    |
 
 ---
 
@@ -209,7 +211,10 @@ src/main/java/com/team02/catservice
 │   ├── exception               ErrorCode, BusinessException, GlobalExceptionHandler
 │   ├── response                ApiResponse, ErrorResponse, PageResponse
 │   └── entity                  BaseEntity (id, createdAt, updatedAt)
-├── auth                        인증: RefreshToken, AuthService (회원가입·로그인)
+├── auth                        인증: AuthService (회원가입·로그인·재발급·로그아웃·카카오 로그인)
+│   ├── entity                  RefreshToken, OAuthAccount (카카오 계정 ↔ 회원 연결)
+│   ├── service                 AuthService, OAuthAccountService
+│   └── oauth                   KakaoSecurityConfig (카카오 주소 전용 보안 설정), KakaoOAuthSuccessHandler, KakaoOAuthFailureHandler
 ├── member                      회원
 ├── tag                         태그: Tag, TagType, MemberPreferredTag, TagService, PreferredTagService
 ├── cat                         고양이
@@ -265,7 +270,7 @@ src/main/java/com/team02/catservice
 
 ## ERD
 
-엔티티는 **11개**이고, 다대다 관계는 모두 **매핑 엔티티로 풉니다.** (`@ManyToMany`는 쓰지 않습니다.)
+엔티티는 **12개**이고, 다대다 관계는 모두 **매핑 엔티티로 풉니다.** (`@ManyToMany`는 쓰지 않습니다.)
 모든 테이블은 `BaseEntity`의 `id`(PK, Long), `created_at`, `updated_at`을 공통으로 가지며 아래 다이어그램에서는 생략했습니다.
 
 ```mermaid
@@ -277,6 +282,7 @@ erDiagram
     MEMBER ||--o{ MEMBER_PREFERRED_TAG: "선호 설정"
     MEMBER ||--o{ ADOPTION_REQUEST: "신청"
     MEMBER ||--o| REFRESH_TOKEN: "보유"
+    MEMBER ||--o{ OAUTH_ACCOUNT: "카카오 계정 연결"
     CAT |o--o{ POST: "연결(입양·분실은 필수)"
     CAT ||--o{ CAT_TAG: "특징"
     CAT ||--o{ ADOPTION_REQUEST: "대상"
@@ -289,13 +295,13 @@ erDiagram
 
     MEMBER {
         bigint id PK
-        varchar login_id UK "20, 카카오 전용 계정은 null"
-        varchar password "BCrypt 해시, 카카오 전용은 null"
+        varchar login_id UK "20, 카카오 회원은 o + 연결 번호"
+        varchar password "BCrypt 해시, 카카오 회원은 임의 값"
         varchar nickname UK "20"
         enum role "USER, ADMIN"
         enum status "ACTIVE, WITHDRAWN"
         enum provider "LOCAL, KAKAO"
-        varchar provider_id "카카오 회원번호"
+        varchar provider_id "미사용 (카카오 회원번호는 oauth_account)"
     }
     CAT {
         bigint id PK
@@ -364,6 +370,12 @@ erDiagram
         varchar token
         datetime expires_at
     }
+    OAUTH_ACCOUNT {
+        bigint id PK
+        bigint member_id FK
+        varchar provider "20, kakao"
+        varchar provider_user_id "64, 카카오 회원번호"
+    }
 ```
 
 ### 테이블 설명
@@ -381,6 +393,7 @@ erDiagram
 | `comment`              | 댓글                                              | -                        | 🚧   |
 | `adoption_request`     | 입양 신청. 신청 한 건의 진행 상태를 보관          | -                        | ✅   |
 | `refresh_token`        | Refresh Token. 재발급 때 교체, 로그아웃 때 삭제   | `member_id`              | ✅   |
+| `oauth_account`        | 카카오 계정과 회원 연결. 다시 로그인하면 같은 회원을 찾음 | (`provider`, `provider_user_id`) | ✅   |
 
 ### 설계 결정
 
@@ -593,11 +606,14 @@ score(고양이) = 3 × |성격 태그 겹침| + 2 × |외모 태그 겹침|
 
 ### 선택 기능 API
 
-| 메서드       | 경로                          | 설명                                      |
-|--------------|-------------------------------|-------------------------------------------|
-| POST         | `/auth/kakao`                 | 카카오 인가 코드를 받아 서비스의 JWT 발급 |
-| POST, DELETE | `/comments/{commentId}/likes` | 댓글 좋아요, 취소                         |
-| POST, DELETE | `/members/{memberId}/follow`  | 팔로우, 언팔로우                          |
+| 메서드       | 경로                                         | 설명                                                                                   | 상태 |
+|--------------|----------------------------------------------|----------------------------------------------------------------------------------------|------|
+| GET          | `/oauth2/authorization/kakao` (`/api/v1` 아님) | 카카오 로그인 시작. 카카오 로그인 화면으로 이동 (브라우저에서 `127.0.0.1`로 열기)      | ✅   |
+| GET          | `/login/oauth2/code/kakao` (`/api/v1` 아님)    | 카카오가 돌려보내는 주소. 회원 연결 후 Access·Refresh Token을 JSON으로 응답           | ✅   |
+| POST, DELETE | `/comments/{commentId}/likes`                | 댓글 좋아요, 취소                                                                      | 🚧   |
+| POST, DELETE | `/members/{memberId}/follow`                 | 팔로우, 언팔로우                                                                       | 🚧   |
+
+> 카카오 로그인 두 주소는 컨트롤러가 아니라 Spring Security의 `oauth2Login`이 처리합니다. 응답 모양은 일반 로그인(`POST /auth/login`)과 같습니다.
 
 ### 요청 예시: 고양이 등록
 
@@ -660,12 +676,12 @@ score(고양이) = 3 × |성격 태그 겹침| + 2 × |외모 태그 겹침|
 | 상태 | 쓰는 경우                       | 에러 코드                                                                                                                      |
 |------|---------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
 | 400  | 입력값 검증 실패                | `INVALID_INPUT`, `INVALID_TAG`, `TAG_LIMIT_EXCEEDED`, `CAT_REQUIRED`                                                           |
-| 401  | 토큰이 없거나 만료됨            | `UNAUTHORIZED`, `TOKEN_EXPIRED`, `INVALID_TOKEN`, `LOGIN_FAILED`                                                               |
+| 401  | 토큰이 없거나 만료됨, 로그인 실패 | `UNAUTHORIZED`, `TOKEN_EXPIRED`, `INVALID_TOKEN`, `LOGIN_FAILED`, `OAUTH_LOGIN_FAILED`                                       |
 | 403  | 본인 것이 아닌 자원을 수정·삭제 | `FORBIDDEN`                                                                                                                    |
 | 404  | 대상이 없음                     | `NOT_FOUND`, `MEMBER_NOT_FOUND`, `POST_NOT_FOUND`, `COMMENT_NOT_FOUND`, `CAT_NOT_FOUND`, `TAG_NOT_FOUND`, `ADOPTION_NOT_FOUND` |
 | 405  | 지원하지 않는 메서드            | `METHOD_NOT_ALLOWED`                                                                                                           |
 | 409  | 중복이나 상태 충돌              | `DUPLICATE_LOGIN_ID`, `DUPLICATE_NICKNAME`, `ALREADY_LIKED`, `INVALID_ADOPTION_STATUS`                                         |
-| 500  | 예상하지 못한 서버 오류         | `INTERNAL_SERVER_ERROR`                                                                                                        |
+| 500  | 예상하지 못한 서버 오류         | `INTERNAL_SERVER_ERROR`, `OAUTH_LINK_FAILED`(카카오 계정 연결 저장 실패)                                                       |
 
 도메인 오류는 `BusinessException(ErrorCode)`를 던지고, `GlobalExceptionHandler`가 위 형식으로 변환합니다.
 입력 검증 실패 (Bean Validation)와 잘못된 요청 본문도 같은 형식의 400으로 응답합니다.
@@ -683,6 +699,7 @@ score(고양이) = 3 × |성격 태그 겹침| + 2 × |외모 태그 겹침|
 | 입력 검증    | Bean Validation으로 요청 값을 검증하고 실패하면 400                               | ✅   |
 | 비밀 값      | JWT 서명 키, DB 비밀번호, 외부 API 키는 환경 변수로 주입하고 저장소에 올리지 않음 | ✅   |
 | 401·403 응답 | `AuthenticationEntryPoint`, `AccessDeniedHandler`에서 같은 에러 포맷으로 응답     | ✅   |
+| 카카오 로그인 | 카카오 인증 후 카카오 회원번호로 `oauth_account`를 찾아 회원 연결 (첫 로그인이면 회원 생성), 일반 로그인과 같은 토큰 발급 | ✅   |
 
 **권한은 '누구의 것인가'로 나눕니다.**
 
@@ -699,6 +716,17 @@ score(고양이) = 3 × |성격 태그 겹침| + 2 × |외모 태그 겹침|
 > 토큰이 없거나 틀리면 401(`UNAUTHORIZED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`), 권한이 없으면 403으로 응답합니다.
 > 조회(GET)는 기본 공개이고, `/members/me/**`와 `/adoptions/**` 조회는 로그인이 필요합니다.
 > 로그인한 회원 ID는 코드에서 항상 `SecurityUtil.getCurrentMemberId()`로 꺼냅니다.
+
+**카카오 로그인은 보안 설정을 두 개로 나눕니다.** 카카오 로그인은 시작부터 콜백까지 요청을 이어 주는 임시 세션이 필요해서,
+`/oauth2/**`, `/login/oauth2/**` 두 주소만 `KakaoSecurityConfig`(`@Order(1)`, 세션 `IF_REQUIRED`)가 맡습니다.
+나머지 API는 기존 `SecurityConfig`(세션 없음, JWT)가 그대로 맡고, 요청 하나는 둘 중 하나의 설정만 거칩니다.
+
+| 상황                                       | 처리                        | 응답                        |
+|--------------------------------------------|-----------------------------|-----------------------------|
+| 카카오 인증 성공                           | `KakaoOAuthSuccessHandler`  | 200, Access·Refresh Token   |
+| 동의 취소, 요청 불일치, 카카오 토큰 교환 실패 | `KakaoOAuthFailureHandler`  | 401 `OAUTH_LOGIN_FAILED`    |
+| 탈퇴한 회원의 카카오 계정                  | `AuthService`               | 401 `OAUTH_LOGIN_FAILED`    |
+| 회원·연결 저장 실패                        | `KakaoOAuthSuccessHandler`  | 500 `OAUTH_LINK_FAILED`     |
 
 ---
 
@@ -750,6 +778,10 @@ DB_URL=jdbc:mysql://localhost:3306/catservice?serverTimezone=Asia/Seoul&characte
 DB_USERNAME=<사용자>
 DB_PASSWORD=<비밀번호>
 JWT_SECRET=<32자 이상의 임의 문자열>
+
+# 카카오 로그인을 쓸 때만 (선택)
+KAKAO_CLIENT_ID=<REST API 키>
+KAKAO_CLIENT_SECRET=<카카오 로그인 클라이언트 시크릿>
 ```
 
 | 변수                         | 설명                                                                    |
@@ -757,6 +789,11 @@ JWT_SECRET=<32자 이상의 임의 문자열>
 | `DB_URL`                     | JDBC 접속 주소                                                          |
 | `DB_USERNAME`, `DB_PASSWORD` | DB 계정                                                                 |
 | `JWT_SECRET`                 | JWT 서명 키. HS256 기준 32바이트 이상. **없으면 서버가 뜨지 않습니다.** |
+| `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET` | 카카오 로그인용 (선택). 줄 자체가 없으면 서버는 뜨고 카카오 로그인만 실패합니다. **빈 값(`KAKAO_CLIENT_ID=`)으로 두면 서버가 뜨지 않습니다.** |
+
+**카카오 로그인 준비 (선택):** 카카오 디벨로퍼스에서 앱을 만들고 카카오 로그인을 켠 뒤, **[앱] → [플랫폼 키] → [REST API 키]** 화면에서
+키 값과 클라이언트 시크릿을 `.env`에 넣고, 같은 화면의 **카카오 로그인 리다이렉트 URI**에 `http://127.0.0.1:8080/login/oauth2/code/kakao`를 등록합니다.
+동의항목은 닉네임(`profile_nickname`)만 씁니다.
 
 - **값에 따옴표를 쓰지 마세요.** 값 전체가 그대로 읽혀서 따옴표까지 값에 포함됩니다.
 - `application.yaml`의 `spring.config.import: optional:file:.env[.properties]`가 이 파일을 읽습니다. `.env`가 없어도 앱은 뜨지만 값이 비어 접속에
@@ -795,6 +832,8 @@ Swagger UI에서는 `POST /api/v1/auth/login`으로 받은 Access Token을 오�
 | `Public Key Retrieval is not allowed`                                   | MySQL 8의 인증 방식                         | `DB_URL` 끝에 `&allowPublicKeyRetrieval=true&useSSL=false` 추가      |
 | `Port 8080 was already in use`                                          | 이미 실행 중인 앱이 있음                    | 실행 중인 앱을 종료                                                  |
 | 엔티티를 추가한 뒤 기동 실패 (`Attribute 'id' is declared as an '@Id'`) | `BaseEntity`가 이미 가진 `id`를 다시 선언함 | 엔티티에서 `id` 필드 선언을 삭제 (컴파일은 되고 **실행해야** 드러남) |
+| 카카오 화면에 `KOE006`                                                  | 돌아올 주소가 카카오에 등록되지 않음        | 리다이렉트 URI 등록 확인, 시작 주소를 `localhost`가 아닌 `127.0.0.1`로 열기 |
+| 카카오 로그인 후 401 `OAUTH_LOGIN_FAILED`                                | 클라이언트 시크릿이 틀렸거나 바뀜           | `.env`의 `KAKAO_CLIENT_SECRET`을 콘솔 값과 맞추고 서버 재시작        |
 
 ---
 
@@ -879,8 +918,8 @@ dev   ◀── feat/*, fix/*, chore/*  (작업별 브랜치, PR로 통합)
 | 도메인       | ✅ 구현됨                                                                                                                                                                                                                                                                                                                            | 🚧 예정                                                |
 |--------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------|
 | **global**   | 공통 응답(`ApiResponse`, `ErrorResponse`, `PageResponse`), 예외 처리, `BaseEntity`, JPA Auditing, Swagger 설정, JWT 생성·검증(`JwtTokenProvider`), 인증 필터, 401·403 핸들러, 주소별 권한 규칙                                                                                                                                       | -                                                      |
-| **auth**     | 회원가입 API (입력 검증, 중복 검사 409, BCrypt 저장), 로그인 API (Access·Refresh Token 발급), `RefreshToken` 엔티티 (회원당 1개, 재로그인 시 교체), 토큰 재발급 API (Refresh Token 검증·DB 비교 후 교체), 로그아웃 API (Refresh Token 삭제)                                                                                          | -                                                      |
-| **member**   | `Member` 엔티티, repository, `MemberService`(조회, 가입, 로그인 확인), 개발용 시드 회원, 내 정보 조회·탈퇴 API, 프로필 조회 API, 탈퇴 이벤트(`MemberWithdrawnEvent`), 내 정보 수정 API(닉네임·비밀번호)                                                                                                                                                                 | -                                           |
+| **auth**     | 회원가입 API (입력 검증, 중복 검사 409, BCrypt 저장), 로그인 API (Access·Refresh Token 발급), `RefreshToken` 엔티티 (회원당 1개, 재로그인 시 교체), 토큰 재발급 API (Refresh Token 검증·DB 비교 후 교체), 로그아웃 API (Refresh Token 삭제), **카카오 로그인** (OAuth2 Client, `OAuthAccount`로 카카오 계정과 회원 연결, 일반 로그인과 같은 토큰 발급)                                  | -                                                      |
+| **member**   | `Member` 엔티티, repository, `MemberService`(조회, 가입, 로그인 확인), 개발용 시드 회원, 내 정보 조회·탈퇴 API, 프로필 조회 API, 탈퇴 이벤트(`MemberWithdrawnEvent`), 내 정보 수정 API(닉네임·비밀번호), 카카오 첫 로그인 회원 생성(닉네임 중복 시 숫자 붙임)                                                                                                         | -                                           |
 | **tag**      | `Tag`, `TagType`, `MemberPreferredTag` 엔티티, `TagService`(정규화·조회·생성), `PreferredTagService`(선호 태그 조회·교체), repository, DTO, 프리셋 시드(`data.sql`), 태그 API, 선호 태그 API                                                                                                                                         | -                                                      |
 | **cat**      | `Cat`, `CatTag`와 enum들, 입양 상태 전이 도메인 메서드, 이벤트 3종, `CatService`(등록·조회·수정·삭제, 공고 열기·닫기, 입양 상태 변경과 비관적 락, 추천 후보·태그 일괄 조회), repository, DTO, 고양이 API 7개(등록·목록·상세·수정·삭제·공고·내 고양이)                                                                                | -                                                      |
 | **post**     | `Post`, `PostTag`, `PostCategory`, 요청·응답 DTO, repository, 삭제 이벤트 수신, 게시글 API 8개(작성·목록·상세·수정·삭제·좋아요·좋아요 취소·내가 쓴 글), `PostLike`                                                                                                                                                                   | -                                                      |
