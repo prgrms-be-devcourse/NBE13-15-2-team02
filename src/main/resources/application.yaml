@@ -9,8 +9,8 @@ spring:
     password: ${DB_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: update
-    defer-datasource-initialization: true # Hibernate가 테이블을 만든 뒤에 data.sql 실행
+      ddl-auto: validate # 2차 기능 동결(12/4) 이후로는 스키마를 Hibernate가 자동으로 바꾸지 않고 검사만 함
+    defer-datasource-initialization: true # Hibernate 스키마 검사 뒤에 data.sql 실행
     properties:
       hibernate:
         default_batch_fetch_size: 100 # 목록 조회 시 회원·태그를 IN 쿼리로 묶어서 조회 (N+1방지)

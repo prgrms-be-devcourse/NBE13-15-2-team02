@@ -806,7 +806,12 @@ KAKAO_CLIENT_SECRET=<카카오 로그인 클라이언트 시크릿>
 ./gradlew bootRun
 ```
 
-테이블은 앱이 시작할 때 자동으로 만들어집니다. (`spring.jpa.hibernate.ddl-auto: update`, 개발용 설정이며 운영에서는 `validate` 또는 마이그레이션 도구로 전환 예정)
+`spring.jpa.hibernate.ddl-auto`는 `validate`입니다. **테이블이 이미 있는지 검사만 하고, 자동으로 만들거나 바꾸지 않습니다.**
+기능 동결(12/4) 전까지는 `update`를 써서 엔티티를 바꾸면 테이블이 자동으로 따라왔지만, 이제는 엔티티와 테이블이 안 맞으면 앱이 기동에 실패합니다.
+
+**완전히 새로운 DB**(방금 만든 빈 DB)에서 처음 실행할 때는 테이블이 하나도 없어 `validate`가 바로 실패합니다. 아래 중 하나로 먼저 테이블을 만드세요.
+- 가장 간단한 방법: `SPRING_JPA_HIBERNATE_DDL_AUTO=update ./gradlew bootRun`로 **한 번만** 실행해 테이블을 만든 뒤, 평소처럼 `./gradlew bootRun`으로 다시 실행합니다.
+- 또는 `comm/infra/schema-reference.sql`(참고용, 자동 실행 안 됨)을 직접 적용합니다.
 
 ### 5. API 문서 확인
 
@@ -834,6 +839,7 @@ Swagger UI에서는 `POST /api/v1/auth/login`으로 받은 Access Token을 오�
 | 엔티티를 추가한 뒤 기동 실패 (`Attribute 'id' is declared as an '@Id'`) | `BaseEntity`가 이미 가진 `id`를 다시 선언함 | 엔티티에서 `id` 필드 선언을 삭제 (컴파일은 되고 **실행해야** 드러남) |
 | 카카오 화면에 `KOE006`                                                  | 돌아올 주소가 카카오에 등록되지 않음        | 리다이렉트 URI 등록 확인, 시작 주소를 `localhost`가 아닌 `127.0.0.1`로 열기 |
 | 카카오 로그인 후 401 `OAUTH_LOGIN_FAILED`                                | 클라이언트 시크릿이 틀렸거나 바뀜           | `.env`의 `KAKAO_CLIENT_SECRET`을 콘솔 값과 맞추고 서버 재시작        |
+| `SchemaManagementException: missing column` 등으로 기동 실패           | 로컬 DB가 최신 `dev`의 엔티티 변경분을 아직 못 따라옴 (`ddl-auto: validate`라 자동으로 안 고쳐짐) | `SPRING_JPA_HIBERNATE_DDL_AUTO=update ./gradlew bootRun`로 한 번 실행해 스키마를 맞춘 뒤 다시 기본 설정으로 실행 |
 
 ---
 
