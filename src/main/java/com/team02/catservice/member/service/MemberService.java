@@ -14,6 +14,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +47,35 @@ public class MemberService {
 
         // 저장 및 리턴
         return memberRepository.save(member);
+    }
+
+    // 카카오 첫 로그인: 임시 아이디와 임의 비밀번호로 회원 생성
+    @Transactional
+    public Member registerKakao(String kakaoNickname) {
+        String tempLoginId = "t" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String encodedPassword = passwordEncoder.encode(UUID.randomUUID().toString());
+
+        Member member = Member.createKakaoMember(tempLoginId, encodedPassword, uniqueNickname(kakaoNickname));
+        return memberRepository.save(member);
+    }
+
+    // 연결 번호가 정해지면 아이디를 "o + 연결 번호"로 확정 (예: o5)
+    @Transactional
+    public void assignKakaoLoginId(Member member, String loginId) {
+        member.assignLoginId(loginId);
+    }
+
+    // 닉네임은 중복 불가라서, 카카오 닉네임이 이미 있으면 뒤에 숫자 4자리를 붙임
+    private String uniqueNickname(String kakaoNickname) {
+        String base = (kakaoNickname == null || kakaoNickname.isBlank()) ? "카카오회원" : kakaoNickname.strip();
+        if (base.length() > 15) {
+            base = base.substring(0, 15);
+        }
+        String candidate = base;
+        while (memberRepository.existsByNickname(candidate)) {
+            candidate = base + ThreadLocalRandom.current().nextInt(1000, 10000);
+        }
+        return candidate;
     }
 
     // 로그인: 아이디·비밀번호가 맞는지 확인하고 회원을 돌려줌 (틀리면 401)

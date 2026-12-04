@@ -22,3 +22,4 @@ Swagger는 한 건씩 호출하고, 이 파일은 신청 → 승인 → 완료�
 - 토큰은 실행할 때 IntelliJ에만 저장되고 파일에는 남지 않습니다. 파일에 토큰 값을 직접 적지 않습니다.
 - Access Token은 30분 뒤 만료됩니다. 401 `TOKEN_EXPIRED`가 나오면 `auth.http`의 로그인을 다시 실행합니다.
 - 예전 `X-Dev-Member-Id` 헤더는 더 이상 통하지 않습니다. 쓰던 파일은 위 헤더로 바꿉니다.
+- 카카오 로그인 토큰은 브라우저에서 받습니다. `http://127.0.0.1:8080/oauth2/authorization/kakao`로 로그인한 뒤 화면의 `accessToken`을 `http-client.private.env.json`(커밋되지 않음)에 `{ "local": { "kakaoToken": "값" } }`으로 넣고 `auth.http`의 [20]을 실행합니다.
