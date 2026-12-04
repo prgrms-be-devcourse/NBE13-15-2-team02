@@ -105,3 +105,20 @@ POST http://{{host}}/api/v1/auth/reissue
 Content-Type: application/json
 
 { "refreshToken": "{{refresh1}}" }
+
+### [18] 카카오 로그인 시작 - 302, Location이 kauth.kakao.com (redirect_uri가 127.0.0.1)
+# 카카오 로그인 구간([18]~[20]). 카카오 화면에서 직접 로그인해야 해서 브라우저에서 시작한다.
+# 카카오에 등록한 돌아올 주소가 127.0.0.1이라 이 구간은 localhost 대신 127.0.0.1을 쓴다.
+# .env에 KAKAO_CLIENT_ID·KAKAO_CLIENT_SECRET이 없으면 [18]까지는 되지만 카카오 화면에서 오류가 난다.
+# [20] 준비:
+#   1) 브라우저에서 http://127.0.0.1:8080/oauth2/authorization/kakao 열기 → 로그인·동의 → 화면의 accessToken 복사
+#   2) http/http-client.private.env.json(커밋되지 않음)에 { "local": { "kakaoToken": "복사한 값" } } 저장
+# @no-redirect
+GET http://127.0.0.1:8080/oauth2/authorization/kakao
+
+### [19] 시작 없이 가짜 code·state로 콜백 - 401 OAUTH_LOGIN_FAILED
+GET http://127.0.0.1:8080/login/oauth2/code/kakao?code=fake&state=fake
+
+### [20] 카카오 토큰으로 내 정보 - 200 (같은 카카오 계정으로 다시 로그인해도 id·loginId가 같아야 함)
+GET http://{{host}}/api/v1/members/me
+Authorization: Bearer {{kakaoToken}}
