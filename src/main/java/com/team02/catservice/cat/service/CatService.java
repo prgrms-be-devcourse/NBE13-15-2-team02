@@ -313,7 +313,7 @@ public class CatService {
     /**
      * [추천 성능 개선] 선호 태그가 있는 회원용 추천 후보. DB에서 점수를 계산해 상위 size마리만 돌려준다.
      * <p>
-     * 후보: 입양 가능, 내가 등록하지 않음, excludedCatIds(이미 신청한 고양이)에 없음, 최근 등록순 candidatePollSize마리 안.
+     * 후보: 입양 가능, 내가 등록하지 않음, excludedCatIds(이미 신청한 고양이)에 없음, 최근 등록순 candidatePoolSize마리 안.
      * 정렬: 점수 내림차순 → 등록 시간 내림차순 → id 내림차순.
      * 선호 태그와 겹치는 태그가 없는 고양이도 0점으로 포함되므로, 후보가 size마리 이상이면 항상 size마리를 채운다.
      *
@@ -351,7 +351,7 @@ public class CatService {
 
     /**
      * [추천 성능 개선] 선호 태그가 없는 회원용 추천 후보. 점수 없이 최근 등록순 상위 size마리.
-     *
+     * <p>
      * 후보 조건(입양 가능, 내가 등록하지 않음, excludedCatIds 제외)과 정렬 (등록 시각 → id 내림차순)은
      * getTopRecommendationCandidates와 같다. 엔티티로 돌려주지만 태그는 fetch하지 않는다.
      */
