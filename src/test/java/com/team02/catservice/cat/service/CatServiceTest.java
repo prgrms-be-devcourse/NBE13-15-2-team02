@@ -23,6 +23,7 @@ import com.team02.catservice.tag.entity.Tag;
 import com.team02.catservice.tag.entity.TagType;
 import com.team02.catservice.tag.service.TagService;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -157,10 +158,13 @@ class CatServiceTest {
         private final CatUpdateRequest request =
                 new CatUpdateRequest("내꺼", null, null, null, null, null, null, null, null);
 
+        // 수정도 모든 컬럼을 다시 쓰기 때문에, 동시에 바뀐 입양 상태를 덮어쓰지 않도록 락 쿼리로 읽는다.
+        // (실제 덮어쓰기 재현은 CatConcurrencyTest.update_does_not_overwrite_reservation)
+
         @Test
         @DisplayName("없는 고양이면 CAT_NOT_FOUND")
         void not_found() {
-            when(catRepository.findById(CAT_ID)).thenReturn(Optional.empty());
+            when(catRepository.findByIdForUpdate(CAT_ID)).thenReturn(Optional.empty());
 
             assertErrorCode(() -> catService.updateCat(OWNER_ID, CAT_ID, request), ErrorCode.CAT_NOT_FOUND);
         }
@@ -169,7 +173,7 @@ class CatServiceTest {
         @DisplayName("남의 고양이면 FORBIDDEN이고 이름이 바뀌지 않는다")
         void forbidden() {
             Cat cat = cat(CatType.PET, CatAdoptionStatus.NONE);
-            when(catRepository.findById(CAT_ID)).thenReturn(Optional.of(cat));
+            when(catRepository.findByIdForUpdate(CAT_ID)).thenReturn(Optional.of(cat));
 
             assertErrorCode(() -> catService.updateCat(OTHER_ID, CAT_ID, request), ErrorCode.FORBIDDEN);
             assertThat(cat.getName()).isEqualTo("나비");
@@ -178,7 +182,8 @@ class CatServiceTest {
         @Test
         @DisplayName("tags가 null이면 태그를 건드리지 않는다")
         void keeps_tags_when_null() {
-            when(catRepository.findById(CAT_ID)).thenReturn(Optional.of(cat(CatType.PET, CatAdoptionStatus.NONE)));
+            when(catRepository.findByIdForUpdate(CAT_ID))
+                    .thenReturn(Optional.of(cat(CatType.PET, CatAdoptionStatus.NONE)));
 
             CatResponse response = catService.updateCat(OWNER_ID, CAT_ID, request);
 
@@ -313,25 +318,25 @@ class CatServiceTest {
     class MarkStatus {
 
         @Test
-        @DisplayName("락을 걸고 읽은 뒤 refresh로 최신 상태를 다시 읽고 RESERVED로 바꾼다")
-        void reserves_after_refresh() {
+        @DisplayName("고양이를 읽은 뒤 refresh에 락을 걸어 최신 상태로 다시 읽고 RESERVED로 바꾼다")
+        void reserves_after_locking_refresh() {
             Cat cat = cat(CatType.RESCUED, CatAdoptionStatus.AVAILABLE);
-            when(catRepository.findByIdForUpdate(CAT_ID)).thenReturn(Optional.of(cat));
+            when(catRepository.findById(CAT_ID)).thenReturn(Optional.of(cat));
 
             catService.markReserved(CAT_ID);
 
-            // 락을 먼저 건 뒤에 refresh해야 "잠근 상태에서 읽은 최신 값"으로 검사할 수 있다.
-            // 순서가 반대면 refresh와 락 사이에 다른 트랜잭션이 상태를 바꿀 틈이 생긴다.
+            // refresh에 락을 함께 걸어야 SELECT ... FOR UPDATE로 최신 커밋 값을 읽는다.
+            // (락 쿼리 후 일반 refresh는 Hibernate가 FOR UPDATE를 빼서 MySQL에서 낡은 스냅샷을 읽는다)
             InOrder order = inOrder(catRepository, entityManager);
-            order.verify(catRepository).findByIdForUpdate(CAT_ID);
-            order.verify(entityManager).refresh(cat);
+            order.verify(catRepository).findById(CAT_ID);
+            order.verify(entityManager).refresh(cat, LockModeType.PESSIMISTIC_WRITE);
             assertThat(cat.getAdoptionStatus()).isEqualTo(CatAdoptionStatus.RESERVED);
         }
 
         @Test
         @DisplayName("이미 RESERVED인 고양이를 다시 승인하면 INVALID_ADOPTION_STATUS")
         void cannot_reserve_twice() {
-            when(catRepository.findByIdForUpdate(CAT_ID))
+            when(catRepository.findById(CAT_ID))
                     .thenReturn(Optional.of(cat(CatType.RESCUED, CatAdoptionStatus.RESERVED)));
 
             assertErrorCode(() -> catService.markReserved(CAT_ID), ErrorCode.INVALID_ADOPTION_STATUS);
@@ -341,7 +346,7 @@ class CatServiceTest {
         @DisplayName("승인 철회·취소: RESERVED → AVAILABLE")
         void releases() {
             Cat cat = cat(CatType.RESCUED, CatAdoptionStatus.RESERVED);
-            when(catRepository.findByIdForUpdate(CAT_ID)).thenReturn(Optional.of(cat));
+            when(catRepository.findById(CAT_ID)).thenReturn(Optional.of(cat));
 
             catService.markAvailable(CAT_ID);
 
@@ -352,7 +357,7 @@ class CatServiceTest {
         @DisplayName("입양 완료: RESERVED → ADOPTED")
         void adopts() {
             Cat cat = cat(CatType.RESCUED, CatAdoptionStatus.RESERVED);
-            when(catRepository.findByIdForUpdate(CAT_ID)).thenReturn(Optional.of(cat));
+            when(catRepository.findById(CAT_ID)).thenReturn(Optional.of(cat));
 
             catService.markAdopted(CAT_ID);
 
@@ -362,10 +367,10 @@ class CatServiceTest {
         @Test
         @DisplayName("없는 고양이면 CAT_NOT_FOUND이고 refresh하지 않는다")
         void not_found() {
-            when(catRepository.findByIdForUpdate(CAT_ID)).thenReturn(Optional.empty());
+            when(catRepository.findById(CAT_ID)).thenReturn(Optional.empty());
 
             assertErrorCode(() -> catService.markReserved(CAT_ID), ErrorCode.CAT_NOT_FOUND);
-            verify(entityManager, never()).refresh(any());
+            verify(entityManager, never()).refresh(any(), any(LockModeType.class));
         }
     }
 
