@@ -9,11 +9,8 @@ import com.team02.catservice.post.entity.Post;
 import com.team02.catservice.post.entity.PostLike;
 import com.team02.catservice.post.repository.PostLikeRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
 
 @Service
 @RequiredArgsConstructor

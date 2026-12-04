@@ -3,6 +3,7 @@ package com.team02.catservice.comment.service;
 import com.team02.catservice.comment.dto.CommentRequest;
 import com.team02.catservice.comment.dto.CommentResponse;
 import com.team02.catservice.comment.entity.Comment;
+import com.team02.catservice.comment.repository.CommentLikeRepository;
 import com.team02.catservice.comment.repository.CommentRepository;
 import com.team02.catservice.global.exception.BusinessException;
 import com.team02.catservice.global.exception.ErrorCode;
@@ -23,6 +24,7 @@ public class CommentService {
     private final PostService postService;
     private final CommentRepository commentRepository;
     private final MemberService memberService;
+    private final CommentLikeRepository commentLikeRepository;
 
     @Transactional
     public CommentResponse create(Long memberId, Long postId, CommentRequest request){
@@ -45,7 +47,8 @@ public class CommentService {
         return this.commentRepository.findByPostId(postId, pageable).map(CommentResponse::from);
     }
 
-    private Comment getComment(Long commentId){
+    @Transactional(readOnly = true)
+    public Comment getComment(Long commentId){
         return this.commentRepository.findById(commentId).orElseThrow(() -> new BusinessException(ErrorCode.COMMENT_NOT_FOUND));
     }
 
@@ -66,11 +69,15 @@ public class CommentService {
 
         comment.validateWriter(memberId);
 
+        this.commentLikeRepository.deleteByCommentId(commentId);
+
         this.commentRepository.delete(comment);
     }
 
     @Transactional
     public void deleteAllByPost(Long postId){
+        this.commentLikeRepository.deleteByCommentPostId(postId);
+
         this.commentRepository.deleteByPostId(postId);
     }
 

@@ -36,7 +36,7 @@ public enum ErrorCode {
     CAT_NOT_FOUND(HttpStatus.NOT_FOUND, "고양이를 찾을 수 없습니다."),
     TAG_NOT_FOUND(HttpStatus.NOT_FOUND, "태그를 찾을 수 없습니다."),
     ADOPTION_NOT_FOUND(HttpStatus.NOT_FOUND, "입양 신청을 찾을 수 없습니다."),
-    LIKE_NOT_FOUND(HttpStatus.NOT_FOUND, "좋아요를 누르지 않은 게시글입니다."),
+    LIKE_NOT_FOUND(HttpStatus.NOT_FOUND, "좋아요를 누르지 않았습니다."),
 
     // 405
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 HTTP 메서드입니다."),
@@ -45,7 +45,7 @@ public enum ErrorCode {
     DUPLICATE_LOGIN_ID(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다."),
     DUPLICATE_NICKNAME(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
     DUPLICATE_ADOPTION_REQUEST(HttpStatus.CONFLICT, "이미 신청한 고양이입니다."),
-    ALREADY_LIKED(HttpStatus.CONFLICT, "이미 좋아요를 누른 글입니다."),
+    ALREADY_LIKED(HttpStatus.CONFLICT, "이미 좋아요를 눌렀습니다."),
     INVALID_ADOPTION_STATUS(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없는 입양 요청입니다."),
 
     // 500
