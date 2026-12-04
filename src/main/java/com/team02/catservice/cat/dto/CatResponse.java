@@ -58,14 +58,13 @@ public record CatResponse(
         @Schema(example = "2026-11-25T14:30:00")
         LocalDateTime createdAt
 ) {
-    private static final String WITHDRAW_NICKNAME = "탈퇴한 회원";
 
     public static CatResponse from(Cat cat) {
         Member owner = cat.getMember();
         return new CatResponse(
                 cat.getId(),
                 owner.getId(),
-                owner.getStatus() == MemberStatus.WITHDRAWN ? WITHDRAW_NICKNAME : owner.getNickname(),
+                owner.getDisplayNickname(),
                 cat.getName(),
                 cat.getType(),
                 cat.getBreed(),

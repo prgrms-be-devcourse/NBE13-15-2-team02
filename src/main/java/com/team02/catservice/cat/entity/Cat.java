@@ -131,7 +131,7 @@ public class Cat extends BaseEntity {
 
     // 입양 공고가 열린 고양이 -> 길고양이로 변경시 규칙이 깨짐
     private void changeType(CatType newType) {
-        // 길고양이 && 입양 대상 아닐시
+        // 길고양이로 바꾸려는데 공고가 열려있으면
         if (newType == CatType.STRAY && adoptionStatus != CatAdoptionStatus.NONE) {
             throw new BusinessException(ErrorCode.INVALID_ADOPTION_STATUS);
         }
@@ -149,7 +149,7 @@ public class Cat extends BaseEntity {
             newTags.putIfAbsent(tag.getId(), tag);
         }
 
-        // 태그가 10개 이상일 경우
+        // 태그가 10개를 넘을 경우
         if (newTags.size() > MAX_TAG_COUNT) {
             throw new BusinessException(ErrorCode.TAG_LIMIT_EXCEEDED);
         }
@@ -203,7 +203,7 @@ public class Cat extends BaseEntity {
     }
 
     // 입양 여부 확인하는 메서드
-    public void requireStatus(CatAdoptionStatus expected) {
+    private void requireStatus(CatAdoptionStatus expected) {
         if (this.adoptionStatus != expected) {
             throw new BusinessException(ErrorCode.INVALID_ADOPTION_STATUS);
         }

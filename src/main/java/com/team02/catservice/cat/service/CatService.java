@@ -18,6 +18,7 @@ import com.team02.catservice.tag.dto.TagResponse;
 import com.team02.catservice.tag.entity.Tag;
 import com.team02.catservice.tag.service.TagService;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -147,7 +148,10 @@ public class CatService {
     @Transactional
     public CatResponse updateCat(Long memberId, Long catId, CatUpdateRequest request) {
         validateBirthYear(request.birthYear());
-        Cat cat = requireOwner(memberId, catRepository.findById(catId));
+
+        // 변경된 코드: findById(락 X) → findByIdForUpdate(락 O)
+        // 수정도 모든 컬럼을 다시 쓰기 때문에, 락 없이 읽으면 동시에 바뀐 입양 상태를 덮어쓸 수 있다.
+        Cat cat = requireOwner(memberId, catRepository.findByIdForUpdate(catId));
 
         cat.update(request.name(), request.type(), request.breed(), request.gender(),
                 request.birthYear(), request.neutered(), request.description(), request.imageUrl());
@@ -393,9 +397,13 @@ public class CatService {
      * 락을 걸고, 최신 상태로 다시 읽은 고양이 (DB refresh)
      */
     private Cat getCatForUpdate(Long catId) {
-        Cat cat = catRepository.findByIdForUpdate(catId)
+        Cat cat = catRepository.findById(catId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.CAT_NOT_FOUND));
-        entityManager.refresh(cat);
+
+        // 변경된 코드: refresh(cat) → refresh(cat, PESSIMISTIC_WRITE)
+        // MySQL REPEATABLE READ에서는 일반 SELECT가 트랜잭션 시작 무렵의 스냅샷을 읽는다.
+        // 잠금 읽기(SELECT ... FOR UPDATE)로 다시 읽어야 다른 트랜잭션이 커밋한 최신 값을 본다.
+        entityManager.refresh(cat, LockModeType.PESSIMISTIC_WRITE);
         return cat;
     }
 
