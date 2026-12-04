@@ -3,6 +3,7 @@ package com.team02.catservice.member.service;
 import com.team02.catservice.global.exception.BusinessException;
 import com.team02.catservice.global.exception.ErrorCode;
 import com.team02.catservice.member.entity.Member;
+import com.team02.catservice.member.entity.Provider;
 import com.team02.catservice.member.repository.MemberRepository;
 import com.team02.catservice.member.entity.MemberStatus;
 import com.team02.catservice.member.event.MemberWithdrawnEvent;
@@ -240,6 +241,44 @@ class MemberServiceTest {
 
             assertErrorCode(() -> memberService.withdraw(1L), ErrorCode.MEMBER_NOT_FOUND);
             verify(eventPublisher, never()).publishEvent(any(Object.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("카카오 첫 로그인 회원 생성")
+    class RegisterKakao {
+
+        @Test
+        @DisplayName("닉네임이 없으면 '카카오회원'으로 만들고, 가입 방식은 KAKAO, 임시 아이디는 t로 시작한다")
+        void defaultNickname() {
+            when(memberRepository.save(any(Member.class))).thenAnswer(call -> call.getArgument(0)); // 받은 회원 그대로 돌려줌
+
+            Member saved = memberService.registerKakao(null);
+
+            assertThat(saved.getNickname()).isEqualTo("카카오회원");
+            assertThat(saved.getProvider()).isEqualTo(Provider.KAKAO);
+            assertThat(saved.getLoginId()).startsWith("t").hasSize(13);   // "t" + 12글자
+        }
+
+        @Test
+        @DisplayName("15자보다 긴 닉네임은 앞 15자만 쓴다 (숫자 4자리가 붙어도 20자 이내)")
+        void truncatesLongNickname() {
+            when(memberRepository.save(any(Member.class))).thenAnswer(call -> call.getArgument(0));
+
+            Member saved = memberService.registerKakao("abcdefghijklmnopqrst");   // 20자
+
+            assertThat(saved.getNickname()).isEqualTo("abcdefghijklmno");        // 앞 15자
+        }
+
+        @Test
+        @DisplayName("이미 있는 닉네임이면 뒤에 숫자 4자리를 붙인다")
+        void duplicateNicknameGetsNumber() {
+            when(memberRepository.existsByNickname("나비")).thenReturn(true);    // "나비"는 이미 있음
+            when(memberRepository.save(any(Member.class))).thenAnswer(call -> call.getArgument(0));
+
+            Member saved = memberService.registerKakao("나비");
+
+            assertThat(saved.getNickname()).matches("나비\\d{4}");               // 나비1234 같은 모양
         }
     }
 
