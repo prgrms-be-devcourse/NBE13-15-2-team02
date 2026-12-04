@@ -27,6 +27,9 @@ public class Comment extends BaseEntity {
     @Column(nullable = false, length = 500)
     private String content;
 
+    @Column(nullable = false)
+    private int likeCount;
+
     public Comment(Post post, Member member, String content) {
         this.post = post;
         this.member = member;
@@ -41,5 +44,16 @@ public class Comment extends BaseEntity {
         if(!member.getId().equals(memberId)){
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
+    }
+
+    public void increaseLikeCount(){
+        likeCount++;
+    }
+
+    public void decreaseLikeCount(){
+        if (likeCount <= 0){
+            throw new IllegalStateException("좋아요 수는 0보다 작아질 수 없습니다");
+        }
+        likeCount--;
     }
 }
