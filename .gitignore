@@ -35,3 +35,17 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### 환경 변수 ###
+.env
+.env.*
+!.env.example
+
+### Claude Code ###
+CLAUDE.md
+
+### 발표용 개인 기록 ###
+/comm/
+
+### 시드 회원 비밀번호 ###
+http/http-client.private.env.json
