@@ -10,6 +10,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    permissions:
+      checks: write
+      contents: read
+
     services:
       mysql:
         image: mysql:8.0
@@ -59,3 +63,10 @@ jobs:
         with:
           name: test-results
           path: build/test-results/test/*.xml
+
+      - name: Publish test summary
+        if: always()
+        uses: mikepenz/action-junit-report@v4
+        with:
+          report_paths: build/test-results/test/*.xml
+          require_tests: true
